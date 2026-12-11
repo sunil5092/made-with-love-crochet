@@ -9,6 +9,7 @@ Handmade crochet store — static site for GitHub Pages. No backend, no build st
 
 - Animated hero, marquee, scroll reveals, hover-lift product cards
 - 15 sample products across 7 categories: Amigurumi & Plushies, Bags & Totes, Flowers & Bouquets, Wearables, Baby & Kids, Home Decor, Accessories — free Unsplash images, ₹ prices
+- **Multiple photos per product (up to 5):** each sample product has 3–4 photos. On a product card, hover to crossfade to the second photo, with a "📷 N photos" badge. In Quick View, a full gallery — large photo with prev/next arrows, clickable thumbnails, dots, keyboard ← →, and touch swipe. Cart and checkout use the first (cover) photo.
 - Search, category filter, sort, wishlist, product quick-view
 - Cart drawer with quantity controls + free-shipping progress bar (free over ₹999 by default)
 - Customer register / login (stored locally in the browser), My Orders
@@ -21,7 +22,12 @@ Open the site, scroll to the footer and click **Owner Dashboard**, or go to:
 `https://sunil5092.github.io/made-with-love-crochet/#/admin`
 
 - **First open:** choose an owner passcode (4+ characters) and write it down. It is stored only in *that browser's* `localStorage` (hashed), not on GitHub. If you forget it, clear site data for this page in that browser and set a new one. This is a demo-grade lock for a single-owner device — do not rely on it on a shared computer.
-- **Products tab:** add / edit / delete products — name, price, MRP, category, description, stock, badge, image URL, or upload an image (stored as a data URL in the browser).
+- **Products tab:** add / edit / delete products — name, price, MRP, category, description, stock, badge, and **up to 5 photos per product**:
+  - **Add by URL:** paste an image URL in the "Add by URL" box and click **+ Add by URL**.
+  - **Upload photos:** use the file picker — you can select several images at once. They are stored as data URLs in that browser's `localStorage`.
+  - **Reorder / cover:** use ↑ / ↓ to reorder, or **★ Cover** to make any photo the first (cover) photo — the cover is what shows on the product card and in the cart.
+  - **Remove:** click ✕ on any photo. At least 1 photo is required — a product cannot be saved with none.
+  - Editing an existing product shows its current photos, so you can add, remove, or reorder them without re-uploading the rest. Old products saved with a single `image` field are migrated automatically — that image becomes photo 1.
 - **Orders tab:** see COD orders and update status (Confirmed → Packed → Shipped → Delivered).
 - **Customers tab:** registered customers.
 - **Store Settings:** store name, Instagram URL, UPI ID, **Razorpay Key ID field**, free-shipping threshold, shipping fee. Changes update the shop immediately.
