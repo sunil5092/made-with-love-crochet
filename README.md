@@ -8,6 +8,7 @@ Handmade crochet store — static site for GitHub Pages. No backend, no build st
 ## What's inside
 
 - Animated hero, marquee, scroll reveals, hover-lift product cards
+- Theme matched to the Muse store: pale-pink background #fff4f6, rose accent #9d2c4a / #c94f6d, plum text #3b2430, sage #5f7f5a, butter #f2c14e, DM Serif Display headings + Nunito body. Header has no search box (search lives in The Collection toolbar) — Shop / Track order / Instagram / wishlist / account / bag only, one row on desktop, hamburger menu below 1080px.
 - 15 sample products across 7 categories: Amigurumi & Plushies, Bags & Totes, Flowers & Bouquets, Wearables, Baby & Kids, Home Decor, Accessories — free Unsplash images, ₹ prices
 - **Multiple photos per product (up to 5):** each sample product has 3–4 photos. On a product card, hover to crossfade to the second photo, with a "📷 N photos" badge. In Quick View, a full gallery — large photo with prev/next arrows, clickable thumbnails, dots, keyboard ← →, and touch swipe. Cart and checkout use the first (cover) photo.
 - Search, category filter, sort, wishlist, product quick-view
