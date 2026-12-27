@@ -1342,3 +1342,103 @@ footer{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2
 @keyframes heartDrift{0%,100%{background-position:92% 6%,4% 88%,62% 96%,center}50%{background-position:92% 3%,4% 84%,62% 92%,center}}
 .hero{animation:heartDrift 11s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.hero{animation:none}}
+
+/* ===== Taste pass: art direction from logo tag =====
+   Direction: a paper gift tag, not a pink template. Blush paper ground,
+   script-brown ink, tan scribble heart as the only decoration, dusty pink
+   reserved for action. Flat surfaces, hairline borders, one shadow level. */
+:root{--ink:#43322a;--dim:#6f554a;--line:rgba(149,101,63,.28);--rose:#96524e;--rose-deep:#7e423e;--shadow:0 10px 28px rgba(74,58,46,.12)}
+body{line-height:1.6;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:#efafb3;color:#43322a}
+:focus-visible{outline:2px solid #96524e;outline-offset:3px;border-radius:6px}
+svg{stroke-width:1.6}
+
+/* Type scale: fewer, larger steps; weight restraint */
+h1{font-size:clamp(2.55rem,6.2vw,4.35rem);line-height:1.02;letter-spacing:-.018em;max-width:11ch}
+h2{font-size:clamp(1.85rem,3.6vw,2.6rem);line-height:1.08;letter-spacing:-.015em}
+.eyebrow{font-size:.72rem;font-weight:700;letter-spacing:.22em;color:#8a5f47;margin-bottom:1rem}
+.hero-sub{font-size:1.06rem;line-height:1.65;color:#5c463a;max-width:32rem}
+.section-head{margin-bottom:1.6rem;align-items:flex-end}
+.section-head p{font-weight:500;color:var(--dim);max-width:36rem}
+.section-head h2::after{width:44px;height:2px;background:#daa18e}
+.logo{font-size:1.14rem}
+.logo small{font-size:.64rem;letter-spacing:.18em;font-weight:600}
+.topbar{font-size:.8rem;font-weight:600;letter-spacing:.02em;background:#ffdce4;color:#7e423e}
+
+/* Hero: remove glass card, let paper + hearts carry it */
+.hero{gap:clamp(1.6rem,4vw,3.4rem);padding:clamp(2.2rem,5vw,4rem) 0 clamp(2rem,4vw,3.2rem)}
+.hero-copy{background:none!important;backdrop-filter:none;box-shadow:none;border:0;padding:0}
+.hero-cta{margin-top:1.7rem}
+.trust-row{margin-top:1.25rem;gap:1.4rem;font-weight:600;font-size:.86rem;color:#6f554a}
+.trust-row li::before{width:5px;height:5px;background:#daa18e;animation:none}
+.ig-card{box-shadow:none;border:1px solid var(--line);background:rgba(255,247,248,.85)}
+.ig-card-icon{background:#96524e}
+.ig-card-icon svg{width:21px;height:21px}
+.ig-card-text strong{font-weight:700}
+.ig-card-text small{font-weight:600}
+
+/* Buttons: one solid action colour, no shine sweep */
+.btn{font-weight:700;letter-spacing:.01em}
+.btn.primary{background:#96524e;box-shadow:0 8px 20px rgba(126,66,62,.22)}
+.btn.primary:hover{background:#7e423e;box-shadow:0 10px 24px rgba(126,66,62,.26)}
+.btn.primary::after{display:none}
+.icon-btn{box-shadow:none;border-color:var(--line)}
+.icon-btn.bag{background:#96524e}
+.count{font-weight:700}
+
+/* Marquee: quiet strip, not a billboard */
+.marquee{background:#43322a;box-shadow:none;padding-block:.62rem}
+.marquee-track{font-family:Fraunces,Georgia,serif;font-size:.98rem;letter-spacing:.04em;color:#ffdce4}
+
+/* Sections: consistent rhythm, hairline transitions */
+.section{padding:clamp(2.4rem,5vw,4rem) 0}
+#categories,#shop,#story,#track{border-top:1px solid rgba(149,101,63,.18)}
+
+/* Categories: pills only (toolbar duplicate chips removed from view) */
+#categoryChips{display:none}
+.category-chip{font-weight:600;box-shadow:none;border-color:rgba(204,139,135,.6);background:rgba(255,247,248,.9)}
+.category-chip.active{background:#96524e}
+.toolbar{gap:.7rem;margin-bottom:1.4rem}
+.search,.toolbar select{box-shadow:none;border:1px solid var(--line);background:rgba(255,247,248,.92)}
+.chip{font-weight:600;box-shadow:none}
+.chip.active{background:#96524e}
+
+/* Product cards: flat paper, hairline, image does the work */
+.product-card{background:#fff7f8;border:1px solid rgba(204,139,135,.4);box-shadow:none;border-radius:18px}
+.product-card:hover{box-shadow:0 14px 32px rgba(74,58,46,.14)}
+.product-body{padding:.8rem .9rem 1rem;gap:.3rem}
+.product-cat{font-size:.66rem;letter-spacing:.14em;font-weight:700;color:#9a6a52}
+button.product-name{font-weight:700;color:#43322a}
+.price{font-weight:800;color:#7e423e}
+.stock-note{font-weight:500}
+.card-badges .badge{font-weight:700;box-shadow:none;border:1px solid rgba(204,139,135,.45)}
+.card-badges .featured-badge{background:#96524e;border-color:transparent}
+.product-card .wish{box-shadow:none;width:44px;height:44px}
+.product-card .wish.active{background:#96524e}
+.add-round{background:#96524e;box-shadow:0 8px 18px rgba(126,66,62,.3);font-weight:700}
+.hero-featured-badge{background:#96524e!important;box-shadow:none}
+.hero-art .hero-shape{box-shadow:0 14px 34px rgba(74,58,46,.16)}
+.hero-art .hero-shape figcaption{box-shadow:none;border-color:var(--line);font-weight:700}
+
+/* Story / track / footer */
+.story-card{box-shadow:none;border:1px dashed rgba(149,101,63,.55);background:rgba(255,247,248,.9)}
+.story p{line-height:1.7;color:#5c463a}
+#track .track-form{box-shadow:none;border:1px solid var(--line)}
+.menu-drawer{box-shadow:18px 0 44px rgba(74,58,46,.22)}
+.menu-head{background:#ffdce4}
+.menu-link{font-weight:600}
+.mobile-nav{box-shadow:0 -6px 24px rgba(74,58,46,.10)}
+.mobile-nav .active{background:#ffdce4;color:#7e423e}
+input,select,textarea{border-color:var(--line)}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(150,82,78,.55);outline-offset:1px}
+
+@media(max-width:760px){
+  h1{font-size:clamp(2.3rem,11vw,2.9rem)}
+  .hero{padding-top:1.6rem;gap:1.8rem}
+  .section{padding:2.2rem 0}
+  .section-head{margin-bottom:1.15rem}
+  .product-grid{gap:.8rem}
+  .category-chip.small{min-height:44px}
+  .chip{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){.marquee-track{animation:none}}
