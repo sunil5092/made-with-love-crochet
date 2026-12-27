@@ -2259,3 +2259,5 @@ html,body{overflow-x:hidden}
 #productModal .modal-card{overscroll-behavior:none!important}
 #productModal img{-webkit-user-drag:none;user-select:none;-webkit-touch-callout:none}
 #productModal .gallery-main-wrap{touch-action:pan-y}
+.footer-ig{width:48px;height:48px;border-radius:14px;background:linear-gradient(45deg,#f9ce34 0%,#ee2a7b 55%,#6228d7 100%);color:#fff!important;box-shadow:0 8px 20px rgba(238,42,123,.35)}
+.footer-ig svg{width:27px;height:27px;stroke-width:2}
