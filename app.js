@@ -1127,16 +1127,21 @@ function openProduct(id) {
 }
 
 /* ---- Auth ---- */
+function isOwnerUser() { return !!(state.user && (state.user.is_owner || state.user.role === 'owner')); }
+function syncOwnerLinks() {
+  const show = isOwnerUser();
+  ['#ownerLink', '#menuOwner'].forEach((sel) => { const el = $(sel); if (el) el.hidden = !show; });
+}
 function renderAuth(mode = 'login') {
   if (state.user) {
     $('#authBody').innerHTML = `<h2>Hello, ${esc(state.user.name.split(' ')[0])}</h2>
       <p class="fine">${esc(state.user.email)} · ${esc(state.user.role)}</p>
       <div id="myOrders"><p>Loading your orders…</p></div>
-      ${state.user.role === 'owner' ? '<p><button class="btn primary wide" id="openAdmin">Open owner dashboard</button></p>' : ''}
+      ${isOwnerUser() ? '<p><button class="btn primary wide" id="openAdmin">Open owner dashboard</button></p>' : ''}
       <button class="btn ghost wide" id="signOut">Sign out</button>`;
     $('#signOut').addEventListener('click', () => {
       state.token = ''; state.user = null; adminCache = null; localStorage.removeItem('mwl_token');
-      $('#admin').hidden = true; closeLayers(); toast('Signed out');
+      $('#admin').hidden = true; syncOwnerLinks(); closeLayers(); toast('Signed out');
     });
     const adminBtn = $('#openAdmin');
     if (adminBtn) adminBtn.addEventListener('click', () => { closeLayers(); showAdmin(); });
@@ -1165,7 +1170,7 @@ function renderAuth(mode = 'login') {
     const payload = Object.fromEntries(form.entries());
     try {
       const data = await api(`/api/auth/${isRegister ? 'register' : 'login'}`, { method: 'POST', body: JSON.stringify(payload) });
-      state.token = data.token; state.user = data.user; localStorage.setItem('mwl_token', data.token);
+      state.token = data.token; state.user = data.user; localStorage.setItem('mwl_token', data.token); syncOwnerLinks();
       toast(isRegister ? 'Account created — welcome!' : 'Signed in');
       renderAuth();
     } catch (err) { $('#authError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
@@ -1523,7 +1528,7 @@ let adminProductQuery = '';
 
 async function showAdmin() {
   if (!state.user) { renderAuth('login'); openLayer($('#authModal')); toast('Sign in as the owner first.'); return; }
-  if (state.user.role !== 'owner') { toast('Owner access only.'); return; }
+  if (!isOwnerUser()) { toast('Owner access only.'); return; }
   $('#admin').hidden = false;
   document.querySelector('#admin').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   renderAdmin();
@@ -2513,7 +2518,8 @@ async function loadProducts() {
   }
   if (state.token) {
     try { state.user = (await api('/api/auth/me')).user; }
-    catch { state.token = ''; localStorage.removeItem('mwl_token'); }
+    catch { state.token = ''; state.user = null; localStorage.removeItem('mwl_token'); }
   }
+  syncOwnerLinks();
   renderCart();
 })();

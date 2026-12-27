@@ -94,7 +94,7 @@ const adminEmails = (env) => [env.ADMIN_EMAIL, env.ADMIN_EMAILS]
   .filter(Boolean).join(',').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 const isOwner = (user, env) => !!user &&
   (user.role === 'owner' || adminEmails(env).includes(user.email.toLowerCase()));
-const publicUser = (u, env) => ({ id: u.id, name: u.name, email: u.email, role: isOwner(u, env) ? 'owner' : u.role, created_at: u.created_at });
+const publicUser = (u, env) => ({ id: u.id, name: u.name, email: u.email, role: isOwner(u, env) ? 'owner' : u.role, is_owner: isOwner(u, env), created_at: u.created_at });
 
 async function readJson(request, maxLength = 100000) {
   const text = await request.text();

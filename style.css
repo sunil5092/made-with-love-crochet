@@ -2672,3 +2672,4 @@ body.menu-cats-open .menu-brand a{font-size:.72rem}
   width:44px;height:44px;z-index:95!important;transition:none!important}
 .product-close[hidden]{display:none!important}
 @media(min-width:761px){.product-close{right:calc(max(0px,(100vw - 980px) / 2) + 12px)!important}}
+#ownerLink[hidden],#menuOwner[hidden]{display:none!important}
