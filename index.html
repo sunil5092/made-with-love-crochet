@@ -14,6 +14,7 @@
 <style>html,body{background-color:#ffe9ee!important;background-image:linear-gradient(160deg,#ffe3ec 0%,#ffdfe6 24%,#ffe9dd 52%,#fff6ec 78%,#fffaf1 100%)!important;color-scheme:light only;forced-color-adjust:none}main{background:transparent!important}</style>
 </head>
 <body>
+<div class="yarn-progress" id="yarnProgress" aria-hidden="true"></div>
 <div class="topbar">Handmade to order with love · Free shipping on orders over <strong id="topFree">₹999</strong> · UPI &amp; card via Razorpay</div>
 <header class="site-header">
   <nav class="nav" aria-label="Main">
@@ -56,11 +57,15 @@
     </div>
     <div class="hero-art" id="heroArt" aria-hidden="true"></div>
   </section>
-  <section class="section" id="categories">
+  <div class="marquee" aria-hidden="true"><div class="marquee-track">
+    <span>Handmade with love</span><span>✿</span><span>Custom orders welcome</span><span>✿</span><span>Forever bouquets</span><span>✿</span><span>Amigurumi plushies</span><span>✿</span><span>Bags &amp; gifts</span><span>✿</span><span>Made to order in Hyderabad</span><span>✿</span>
+    <span>Handmade with love</span><span>✿</span><span>Custom orders welcome</span><span>✿</span><span>Forever bouquets</span><span>✿</span><span>Amigurumi plushies</span><span>✿</span><span>Bags &amp; gifts</span><span>✿</span><span>Made to order in Hyderabad</span><span>✿</span>
+  </div></div>
+  <section class="section reveal" id="categories">
     <div class="section-head"><h2>Shop by category</h2><p>Tap a category to filter the collection.</p></div>
     <div class="category-grid" id="categoryGrid"></div>
   </section>
-  <section class="section" id="shop">
+  <section class="section reveal" id="shop">
     <div class="section-head"><h2>The collection</h2><p id="shopMeta">Loading handmade pieces…</p></div>
     <div class="toolbar">
       <label class="search">
@@ -76,7 +81,7 @@
     <div class="product-grid" id="productGrid" aria-live="polite"></div>
     <p class="empty" id="emptyState" hidden>No pieces match that search yet. Try another word or category.</p>
   </section>
-  <section class="section story" id="story">
+  <section class="section story reveal" id="story">
     <div>
       <h2>Made slowly, with <em>Love</em></h2>
       <p>Every Made With Love Crochet piece starts as a ball of yarn and a quiet evening of loops. Bags, flowers, accessories and gifts are made to order in Hyderabad — so colours and sizes can be customised for the person you love.</p>
@@ -85,7 +90,7 @@
     <div class="story-card"><span class="script">Thank You</span>
       <p>For supporting handmade. Sample photos and prices are placeholders until the owner adds the real collection in the dashboard.</p></div>
   </section>
-  <section class="section" id="track">
+  <section class="section reveal" id="track">
     <div class="section-head"><h2>Track your order</h2><p>Enter the order code from your confirmation and the email used at checkout.</p></div>
     <form class="track-form" id="trackForm">
       <input name="code" placeholder="Order code, e.g. MWL-ABC123" required autocomplete="off">

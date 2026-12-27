@@ -25,6 +25,7 @@ async function api(path, options = {}) {
 let toastTimer;
 function toast(message) {
   const el = $('#toast'); el.textContent = message; el.hidden = false;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3400);
 }
 function saveCart() { localStorage.setItem('mwl_cart', JSON.stringify(state.cart)); renderCart(); }
@@ -53,25 +54,84 @@ document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')
 $('#scrim').addEventListener('click', closeLayers);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLayers(); });
 
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const revealObserver = ('IntersectionObserver' in window && !reducedMotion)
+  ? new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) { e.target.classList.add('in'); revealObserver.unobserve(e.target); }
+    }), { threshold: 0.12, rootMargin: '0px 0px -6% 0px' })
+  : null;
+function observeReveals() {
+  $$('.reveal:not(.in)').forEach((el) => {
+    if (revealObserver) revealObserver.observe(el); else el.classList.add('in');
+  });
+}
+function flyToBag(sourceBtn) {
+  const bag = $('#cartBtn');
+  bag.classList.remove('bounce'); void bag.offsetWidth; bag.classList.add('bounce');
+  if (reducedMotion || !sourceBtn || !bag) return;
+  const card = sourceBtn.closest('.product-card, .detail');
+  const img = card ? card.querySelector('img') : null;
+  if (!img) return;
+  const from = img.getBoundingClientRect(); const to = bag.getBoundingClientRect();
+  const ghost = img.cloneNode();
+  ghost.className = 'fly-ghost';
+  Object.assign(ghost.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
+  document.body.appendChild(ghost);
+  requestAnimationFrame(() => {
+    Object.assign(ghost.style, {
+      left: (to.left + to.width / 2 - 18) + 'px', top: (to.top + to.height / 2 - 18) + 'px',
+      width: '36px', height: '36px', opacity: '0.25', borderRadius: '50%',
+    });
+  });
+  setTimeout(() => ghost.remove(), 680);
+}
+// Yarn-thread scroll progress
+(function yarnProgress() {
+  const bar = $('#yarnProgress'); if (!bar) return;
+  let ticking = false;
+  const update = () => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
+    ticking = false;
+  };
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  update();
+})();
+// Subtle hero pointer parallax (desktop, fine pointer only)
+(function heroParallax() {
+  if (reducedMotion || !matchMedia('(pointer:fine)').matches) return;
+  const hero = document.querySelector('.hero'); const art = $('#heroArt');
+  if (!hero || !art) return;
+  hero.addEventListener('pointermove', (e) => {
+    const r = hero.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    art.style.transform = `translate(${x * 10}px, ${y * 8}px)`;
+  });
+  hero.addEventListener('pointerleave', () => { art.style.transform = ''; });
+})();
+
 function renderHero() {
   const picks = state.products.filter((p) => p.featured).slice(0, 3);
   const fallback = state.products.slice(0, 3);
   const items = picks.length ? picks : fallback;
-  $('#heroArt').innerHTML = items.map((p) => `
-    <figure><img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
+  $('#heroArt').innerHTML = items.map((p, i) => `
+    <figure class="float-card" style="--fd:${i * 0.9}s"><img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
     <figcaption>${esc(p.name)}<span>${money(p.price_paise)}</span></figcaption></figure>`).join('');
 }
 function renderCategories() {
-  const tiles = CATEGORIES.map((cat) => {
+  const tiles = CATEGORIES.map((cat, ci) => {
     const items = state.products.filter((p) => p.category === cat);
-    const img = items[0]?.images[0]?.url || 'https://picsum.photos/seed/mwl-cat/800/600';
-    return `<button class="category-tile" data-category="${esc(cat)}">
+    const img = items[0]?.images[0]?.url || '';
+    return `<button class="category-tile reveal" style="--d:${ci * 70}ms" data-category="${esc(cat)}">
       <img src="${esc(img)}" alt="${esc(cat)}" loading="lazy">
       <span class="cat-body"><span><strong>${esc(cat)}</strong><small>${items.length} piece${items.length === 1 ? '' : 's'}</small></span>
       <span class="cat-arrow" aria-hidden="true">→</span></span></button>`;
   }).join('');
   $('#categoryGrid').innerHTML = tiles +
-    `<button class="category-tile all" data-category="All"><span><strong>View all pieces</strong><br><small>${state.products.length} handmade pieces</small></span></button>`;
+    `<button class="category-tile all reveal" style="--d:490ms" data-category="All"><span><strong>View all pieces</strong><br><small>${state.products.length} handmade pieces</small></span></button>`;
+  observeReveals();
   $$('#categoryGrid [data-category]').forEach((btn) => btn.addEventListener('click', () => {
     setCategory(btn.dataset.category);
     document.querySelector('#shop').scrollIntoView({ behavior: 'smooth' });
@@ -101,10 +161,10 @@ function renderProducts() {
     ? `${items.length} wishlist piece${items.length === 1 ? '' : 's'}`
     : `${items.length} handmade piece${items.length === 1 ? '' : 's'}${state.category !== 'All' ? ' in ' + state.category : ''} · sample photos/prices until the real collection is added`;
   $('#emptyState').hidden = items.length > 0;
-  $('#productGrid').innerHTML = items.map((p) => {
+  $('#productGrid').innerHTML = items.map((p, pi) => {
     const discount = p.compare_at_paise && p.compare_at_paise > p.price_paise
       ? Math.round((1 - p.price_paise / p.compare_at_paise) * 100) : 0;
-    return `<article class="product-card">
+    return `<article class="product-card reveal" style="--d:${Math.min(pi, 9) * 60}ms">
       <div class="product-media-wrap" style="position:relative">
         <button class="product-media" data-view="${p.id}" aria-label="View ${esc(p.name)}" style="width:100%">
           <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
@@ -122,20 +182,24 @@ function renderProducts() {
         <button class="add-btn" data-add="${p.id}" ${p.stock <= 0 ? 'disabled' : ''}>${p.stock > 0 ? 'Add to bag' : 'Sold out'}</button>
       </div></article>`;
   }).join('');
+  observeReveals();
   $$('#productGrid [data-view]').forEach((b) => b.addEventListener('click', () => openProduct(Number(b.dataset.view))));
-  $$('#productGrid [data-add]').forEach((b) => b.addEventListener('click', () => addToCart(Number(b.dataset.add))));
-  $$('#productGrid [data-wish]').forEach((b) => b.addEventListener('click', () => toggleWishlist(Number(b.dataset.wish))));
+  $$('#productGrid [data-add]').forEach((b) => b.addEventListener('click', () => addToCart(Number(b.dataset.add), 1, b)));
+  $$('#productGrid [data-wish]').forEach((b) => b.addEventListener('click', () => toggleWishlist(Number(b.dataset.wish), b)));
 }
-function toggleWishlist(id) {
+function toggleWishlist(id, btn) {
+  if (btn) { btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop'); }
   state.wishlist = state.wishlist.includes(id) ? state.wishlist.filter((x) => x !== id) : [...state.wishlist, id];
   saveWishlist(); renderProducts();
   toast(state.wishlist.includes(id) ? 'Saved to wishlist' : 'Removed from wishlist');
 }
-function addToCart(id, quantity = 1) {
+function addToCart(id, quantity = 1, sourceBtn) {
   const line = state.cart.find((l) => l.product_id === id);
   if (line) line.quantity = Math.min(line.quantity + quantity, 20);
   else state.cart.push({ product_id: id, quantity });
-  saveCart(); toast('Added to your bag'); openLayer($('#cartDrawer'));
+  saveCart(); toast('Added to your bag');
+  flyToBag(sourceBtn);
+  setTimeout(() => openLayer($('#cartDrawer')), reducedMotion ? 0 : 480);
 }
 function renderCart() {
   renderCounts();
@@ -488,7 +552,7 @@ async function loadConfig() {
 async function loadProducts() {
   const { products } = await api('/api/products');
   state.products = products;
-  renderHero(); renderCategories(); renderProducts(); renderCart();
+  renderHero(); renderCategories(); renderProducts(); renderCart(); observeReveals();
 }
 (async function boot() {
   await loadConfig();
