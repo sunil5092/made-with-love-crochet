@@ -1,5 +1,4 @@
--- Made With Love Crochet — Cloudflare D1 schema + sample seed
--- Sample products/photos/prices are placeholders; replace them in the Owner Dashboard.
+-- Made With Love Crochet — Cloudflare D1 schema + catalog seed
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS users (
@@ -85,23 +84,23 @@ INSERT OR IGNORE INTO settings(key, value) VALUES
   ('free_shipping_threshold_paise', '99900'),
   ('shipping_fee_paise', '7900');
 
--- 15 sample products (sample crochet photos matching each product, placeholder prices)
+-- 15 products
 INSERT OR IGNORE INTO products(id, slug, name, category, description, price_paise, compare_at_paise, stock, featured) VALUES
-(1,'amigurumi-bunny','Amigurumi Bunny','Amigurumi & Plushies','Soft handmade crochet bunny. Sample product — replace photo, price and description with your real piece.',89900,109900,10,1),
-(2,'crochet-teddy-bear','Crochet Teddy Bear','Amigurumi & Plushies','Cuddly handmade teddy. Sample product — replace with your real piece.',99900,NULL,8,1),
-(3,'baby-octopus-plush','Baby Octopus Plush','Amigurumi & Plushies','Pocket-size octopus plush. Sample product.',49900,64900,15,0),
-(4,'chunky-tote-bag','Chunky Tote Bag','Bags & Totes','Roomy everyday crochet tote. Sample product.',129900,159900,6,1),
-(5,'granny-square-shoulder-bag','Granny Square Shoulder Bag','Bags & Totes','Colourful granny-square shoulder bag. Sample product.',119900,NULL,6,0),
-(6,'sunflower-bouquet','Sunflower Bouquet','Flowers & Bouquets','Forever sunflower bouquet that never wilts. Sample product.',74900,89900,12,1),
-(7,'rose-bouquet-5-stems','Rose Bouquet — 5 Stems','Flowers & Bouquets','Five handmade crochet roses. Sample product.',89900,NULL,10,0),
-(8,'lavender-bunch','Lavender Bunch','Flowers & Bouquets','Calm lavender bunch for desks and gifts. Sample product.',54900,69900,14,0),
-(9,'cozy-cloud-cardigan','Cozy Cloud Cardigan','Wearables','Soft oversized crochet cardigan. Sample product — confirm sizes before selling.',249900,299900,4,1),
-(10,'crochet-bucket-hat','Crochet Bucket Hat','Wearables','Breezy handmade bucket hat. Sample product.',69900,NULL,9,0),
-(11,'baby-booties-set','Baby Booties Set','Baby & Kids','Gentle baby booties set. Sample product.',44900,54900,12,0),
-(12,'baby-blanket-cloud','Baby Blanket — Cloud','Baby & Kids','Soft cloud baby blanket. Sample product.',149900,NULL,5,1),
-(13,'mandala-wall-hanging','Mandala Wall Hanging','Home Decor','Handmade mandala wall decor. Sample product.',99900,129900,7,0),
-(14,'coaster-set-pack-4','Coaster Set (Pack of 4)','Home Decor','Four crochet coasters. Sample product.',39900,NULL,20,0),
-(15,'scrunchie-set-pack-3','Scrunchie Set (Pack of 3)','Accessories','Three soft crochet scrunchies. Sample product.',29900,39900,25,0);
+(1,'amigurumi-bunny','Amigurumi Bunny','Amigurumi & Plushies','Soft handmade crochet bunny.',89900,109900,10,1),
+(2,'crochet-teddy-bear','Crochet Teddy Bear','Amigurumi & Plushies','Cuddly handmade teddy.',99900,NULL,8,1),
+(3,'baby-octopus-plush','Baby Octopus Plush','Amigurumi & Plushies','Pocket-size octopus plush.',49900,64900,15,0),
+(4,'chunky-tote-bag','Chunky Tote Bag','Bags & Totes','Roomy everyday crochet tote.',129900,159900,6,1),
+(5,'granny-square-shoulder-bag','Granny Square Shoulder Bag','Bags & Totes','Colourful granny-square shoulder bag.',119900,NULL,6,0),
+(6,'sunflower-bouquet','Sunflower Bouquet','Flowers & Bouquets','Forever sunflower bouquet that never wilts.',74900,89900,12,1),
+(7,'rose-bouquet-5-stems','Rose Bouquet — 5 Stems','Flowers & Bouquets','Five handmade crochet roses.',89900,NULL,10,0),
+(8,'lavender-bunch','Lavender Bunch','Flowers & Bouquets','Calm lavender bunch for desks and gifts.',54900,69900,14,0),
+(9,'cozy-cloud-cardigan','Cozy Cloud Cardigan','Wearables','Soft oversized crochet cardigan.',249900,299900,4,1),
+(10,'crochet-bucket-hat','Crochet Bucket Hat','Wearables','Breezy handmade bucket hat.',69900,NULL,9,0),
+(11,'baby-booties-set','Baby Booties Set','Baby & Kids','Gentle baby booties set.',44900,54900,12,0),
+(12,'baby-blanket-cloud','Baby Blanket — Cloud','Baby & Kids','Soft cloud baby blanket.',149900,NULL,5,1),
+(13,'mandala-wall-hanging','Mandala Wall Hanging','Home Decor','Handmade mandala wall decor.',99900,129900,7,0),
+(14,'coaster-set-pack-4','Coaster Set (Pack of 4)','Home Decor','Four crochet coasters.',39900,NULL,20,0),
+(15,'scrunchie-set-pack-3','Scrunchie Set (Pack of 3)','Accessories','Three soft crochet scrunchies.',29900,39900,25,0);
 
 INSERT OR IGNORE INTO product_images(id, product_id, url, alt, sort_order) VALUES
 (101,1,'https://www.chtatou.com/images/patterns/real/amigurumi-bunny.jpg','Amigurumi Bunny',0),

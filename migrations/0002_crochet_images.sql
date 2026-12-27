@@ -1,5 +1,4 @@
--- Replace random placeholder demo photos with crochet photos matching each product name.
--- Sample photos only; owner replaces with real collection photos in the dashboard.
+-- Crochet photos matching each product name.
 
 DELETE FROM product_images WHERE product_id = 1;
 INSERT INTO product_images(id, product_id, url, alt, sort_order) VALUES

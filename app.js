@@ -263,7 +263,6 @@ function renderProducts() {
           ${p.images.length > 1 ? `<span class="photo-count">${p.images.length} photos</span>` : ''}
         </button>
         <button class="wish ${state.wishlist.includes(p.id) ? 'active' : ''}" data-wish="${p.id}" aria-pressed="${state.wishlist.includes(p.id)}" aria-label="Toggle wishlist for ${esc(p.name)}">${heartSvg}</button>
-        <button class="add-round" data-add="${p.id}" ${soldOut ? 'disabled' : ''} aria-label="${soldOut ? `Sold out: ${esc(p.name)}` : `Add ${esc(p.name)} to bag`}" title="${soldOut ? 'Sold out' : 'Add to bag'}"><span aria-hidden="true">${soldOut ? '×' : '＋'}</span></button>
       </div>
       <div class="product-body">
         <span class="product-cat">${esc(p.category)}</span>
@@ -271,11 +270,16 @@ function renderProducts() {
         <span class="price-row"><span class="price">${money(p.price_paise)}</span>
         ${p.compare_at_paise && p.compare_at_paise > p.price_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</span>
         <span class="stock-note${soldOut ? ' out' : (p.stock <= 5 ? ' low' : '')}">${soldOut ? 'Sold out' : (p.stock <= 5 ? `Only ${p.stock} ready` : 'Made to order')}</span>
+        <span class="tile-actions">
+          <button class="btn-cart-outline" data-add="${p.id}" ${soldOut ? 'disabled' : ''} aria-label="${soldOut ? `Sold out: ${esc(p.name)}` : `Add ${esc(p.name)} to cart`}">${soldOut ? 'Sold out' : 'Add to Cart'}</button>
+          <button class="btn-buy-now" data-buy="${p.id}" ${soldOut ? 'disabled' : ''} aria-label="${soldOut ? `Sold out: ${esc(p.name)}` : `Buy ${esc(p.name)} now`}">⚡ Buy Now</button>
+        </span>
       </div></article>`;
   }).join('');
   observeReveals();
   $$('#productGrid [data-view]').forEach((b) => b.addEventListener('click', () => openProduct(Number(b.dataset.view))));
   $$('#productGrid [data-add]').forEach((b) => b.addEventListener('click', () => addToCart(Number(b.dataset.add), 1, b)));
+  $$('#productGrid [data-buy]').forEach((b) => b.addEventListener('click', () => addToCart(Number(b.dataset.buy), 1, b, { buyNow: true })));
   $$('#productGrid [data-wish]').forEach((b) => b.addEventListener('click', () => toggleWishlist(Number(b.dataset.wish), b)));
 }
 function toggleWishlist(id, btn) {
@@ -284,13 +288,18 @@ function toggleWishlist(id, btn) {
   saveWishlist(); renderProducts();
   toast(state.wishlist.includes(id) ? 'Saved to wishlist' : 'Removed from wishlist');
 }
-function addToCart(id, quantity = 1, sourceBtn) {
+function addToCart(id, quantity = 1, sourceBtn, opts = {}) {
   const line = state.cart.find((l) => l.product_id === id);
   if (line) line.quantity = Math.min(line.quantity + quantity, 20);
   else state.cart.push({ product_id: id, quantity });
-  saveCart(); toast('Added to your bag');
+  saveCart();
+  if (opts.buyNow) { openCheckout(); return; }
+  toast('Added to your bag');
   flyToBag(sourceBtn);
   setTimeout(() => openLayer($('#cartDrawer')), reducedMotion ? 0 : 480);
+}
+function cleanDescription(text) {
+  return String(text || '').replace(/\s*Sample product[^.]*\./gi, '').trim();
 }
 function renderCart() {
   renderCounts();
@@ -327,29 +336,77 @@ function openProduct(id) {
   const p = productById(id);
   if (!p) return;
   let index = 0;
+  const soldOut = p.stock <= 0;
+  const related = state.products
+    .filter((x) => x.id !== p.id)
+    .sort((a, b) => (b.category === p.category) - (a.category === p.category))
+    .slice(0, 6);
   const draw = () => {
-    $('#productDetail').innerHTML = `<div class="detail">
-      <div><img class="gallery-main" src="${esc(p.images[index]?.url || '')}" alt="${esc(p.images[index]?.alt || p.name)}">
-        <div class="thumbs">${p.images.map((img, i) =>
-          `<button data-thumb="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1}"><img src="${esc(img.url)}" alt=""></button>`).join('')}</div></div>
-      <div><span class="product-cat">${esc(p.category)}</span><h2>${esc(p.name)}</h2>
-        <p class="price-row"><span class="price" style="font-size:1.4rem">${money(p.price_paise)}</span>
-        ${p.compare_at_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</p>
-        <p>${esc(p.description)}</p>
-        <p class="stock-note">${p.stock > 0 ? `${p.stock} available / made to order` : 'Sold out'}</p>
-        <label class="field">Quantity<input id="detailQty" type="text" inputmode="numeric" value="1"></label>
-        <p><button class="btn primary wide" id="detailAdd" ${p.stock <= 0 ? 'disabled' : ''}>Add to bag</button></p>
-        <button class="btn ghost wide" id="detailWish">${state.wishlist.includes(p.id) ? 'Saved in wishlist' : 'Save to wishlist'}</button>
-        <p class="fine">UPI &amp; card via Razorpay · Free shipping over ${money(state.config.free_shipping_threshold_paise)}</p>
+    const qtyNow = Math.max(1, Math.min(20, Math.floor(Number($('#detailQty')?.value)) || 1));
+    $('#productDetail').innerHTML = `<div class="detail ref-detail">
+      <div class="detail-gallery">
+        <div class="gallery-main-wrap">
+          <img class="gallery-main" src="${esc(p.images[index]?.url || '')}" alt="${esc(p.images[index]?.alt || p.name)}">
+          ${p.images.length > 1 ? `<span class="gallery-dots">${p.images.map((img, i) =>
+            `<button data-thumb="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1} of ${p.images.length}" aria-current="${i === index}"></button>`).join('')}</span>` : ''}
+        </div>
+        ${p.images.length > 1 ? `<div class="thumbs">${p.images.map((img, i) =>
+          `<button data-thumb="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1}"><img src="${esc(img.url)}" alt=""></button>`).join('')}</div>` : ''}
+      </div>
+      <div class="detail-info"><span class="product-cat">${esc(p.category)}</span><h2>${esc(p.name)}</h2>
+        <p class="price-row"><span class="price detail-price">${money(p.price_paise)}</span>
+        ${p.compare_at_paise && p.compare_at_paise > p.price_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</p>
+        <p class="detail-desc">${esc(cleanDescription(p.description))}</p>
+        <p class="stock-note${soldOut ? ' out' : ''}">${soldOut ? 'Sold out' : (p.stock <= 5 ? `Only ${p.stock} ready` : 'Made to order')}</p>
+        <div class="detail-qty-row"><span id="detailQtyLabel">Quantity</span>
+          <span class="qty detail-qty">
+            <button type="button" id="detailQtyMinus" aria-label="Decrease quantity" ${soldOut ? 'disabled' : ''}>−</button>
+            <input id="detailQty" type="text" inputmode="numeric" value="${qtyNow}" aria-labelledby="detailQtyLabel" ${soldOut ? 'disabled' : ''}>
+            <button type="button" id="detailQtyPlus" aria-label="Increase quantity" ${soldOut ? 'disabled' : ''}>+</button>
+          </span>
+        </div>
+        <button class="btn ghost wide detail-wish" id="detailWish">${state.wishlist.includes(p.id) ? 'Saved in wishlist' : 'Save to wishlist'}</button>
+        <p class="fine">Free shipping over ${money(state.config.free_shipping_threshold_paise)} · Made to order in Hyderabad</p>
+      </div>
+      ${related.length ? `<div class="detail-related">
+        <h3>Related products</h3>
+        <div class="related-grid">${related.map((r) => `
+          <article class="related-card${r.stock <= 0 ? ' sold-out' : ''}">
+            <button class="related-media" data-related-view="${r.id}" aria-label="View ${esc(r.name)}">
+              <img src="${esc(r.images[0]?.url || '')}" alt="${esc(r.images[0]?.alt || r.name)}" loading="lazy">
+            </button>
+            <button class="related-name" data-related-view="${r.id}">${esc(r.name)}</button>
+            <span class="price related-price">${money(r.price_paise)}</span>
+            <button class="btn-cart-outline related-add" data-related-add="${r.id}" ${r.stock <= 0 ? 'disabled' : ''} aria-label="${r.stock <= 0 ? `Sold out: ${esc(r.name)}` : `Add ${esc(r.name)} to cart`}">${r.stock <= 0 ? 'Sold out' : 'Add to Cart'}</button>
+          </article>`).join('')}
+        </div>
+      </div>` : ''}
+      <div class="detail-buybar">
+        <button class="btn-cart-outline detail-action" id="detailAdd" ${soldOut ? 'disabled' : ''}>${soldOut ? 'Sold out' : 'Add to Cart'}</button>
+        <button class="btn-buy-now detail-action" id="detailBuy" ${soldOut ? 'disabled' : ''}>⚡ Buy Now</button>
       </div></div>`;
     $$('#productDetail [data-thumb]').forEach((b) => b.addEventListener('click', () => { index = Number(b.dataset.thumb); draw(); }));
-    $('#detailAdd').addEventListener('click', () => {
-      const qty = Math.max(1, Math.min(20, Math.floor(Number($('#detailQty').value)) || 1));
-      closeLayers(); addToCart(p.id, qty);
+    const qtyInput = $('#detailQty');
+    const setQty = (v) => { qtyInput.value = Math.max(1, Math.min(20, Math.floor(v) || 1)); };
+    $('#detailQtyMinus')?.addEventListener('click', () => setQty(Number(qtyInput.value) - 1));
+    $('#detailQtyPlus')?.addEventListener('click', () => setQty(Number(qtyInput.value) + 1));
+    qtyInput?.addEventListener('change', () => setQty(Number(qtyInput.value)));
+    $('#detailAdd')?.addEventListener('click', (e) => {
+      if (soldOut) return;
+      const qty = Math.max(1, Math.min(20, Math.floor(Number(qtyInput.value)) || 1));
+      closeLayers(); addToCart(p.id, qty, e.currentTarget);
+    });
+    $('#detailBuy')?.addEventListener('click', () => {
+      if (soldOut) return;
+      const qty = Math.max(1, Math.min(20, Math.floor(Number(qtyInput.value)) || 1));
+      addToCart(p.id, qty, null, { buyNow: true });
     });
     $('#detailWish').addEventListener('click', () => { toggleWishlist(p.id); draw(); });
+    $$('#productDetail [data-related-view]').forEach((b) => b.addEventListener('click', () => openProduct(Number(b.dataset.relatedView))));
+    $$('#productDetail [data-related-add]').forEach((b) => b.addEventListener('click', () => { closeLayers(); addToCart(Number(b.dataset.relatedAdd), 1, b); }));
   };
   draw(); openLayer($('#productModal'));
+  const card = $('#productModal .modal-card'); if (card) card.scrollTop = 0;
 }
 
 /* ---- Auth ---- */
