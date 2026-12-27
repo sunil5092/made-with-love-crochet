@@ -2251,7 +2251,7 @@ function renderAdminReviews(data) {
 function renderAdminSettings(data) {
   const { settings: s, razorpay_configured, razorpay_key_id, razorpay_key_id_source,
     has_key_secret, has_webhook_secret, razorpay_key_secret_source, razorpay_webhook_secret_source,
-    owner_emails, email_configured, email_from } = data.settingsData;
+    owner_emails, email_configured, email_from, has_resend_api_key, resend_api_key_source, email_from_source } = data.settingsData;
   $('#adminTabBody').innerHTML = `<div class="admin-panel">
     <div class="settings-card ${razorpay_configured ? 'ok' : 'warn'}">
       <strong>${razorpay_configured ? '✓ Payments connected' : 'Payments not connected yet'}</strong>
@@ -2261,8 +2261,9 @@ function renderAdminSettings(data) {
     <div class="settings-card ${email_configured ? 'ok' : 'warn'}">
       <strong>${email_configured ? '✓ Order emails connected' : 'Order emails not set up yet'}</strong>
       <p>${email_configured
-        ? `Sending from ${esc(email_from)}. Customers get an order confirmation and status emails; owners get a new-order alert.`
-        : 'Add RESEND_API_KEY and EMAIL_FROM as Cloudflare secrets (Resend free tier + your verified domain — see README). Until then no emails are sent; customers see the on-screen confirmation and tracking code. Never paste the API key here.'}</p>
+        ? `Sending from ${esc(email_from)} · API key saved (${esc(resend_api_key_source || 'settings')}). Customers get an order confirmation and status emails; owners get a new-order alert.`
+        : 'Paste your Resend API Key below (Resend free tier + verified madewithlovecrochet.com domain). Until then no emails are sent; customers see the on-screen confirmation and tracking code.'}
+      The API key is write-only here: paste to save, it is never shown again.</p>
     </div>
     <form id="settingsForm" class="form-grid">
       <label class="field">Store name<input name="store_name" value="${esc(s.store_name || '')}"></label>
@@ -2278,6 +2279,12 @@ function renderAdminSettings(data) {
       <label class="field full">Razorpay Webhook Secret (optional)
         <input name="razorpay_webhook_secret" type="password" autocomplete="new-password" spellcheck="false" value="" placeholder="${has_webhook_secret ? 'Saved •••• — leave blank to keep' : 'Paste Webhook Secret (optional)'}">
         <small class="fine">Only if you set up a Razorpay webhook. Leave blank to keep the saved one.</small></label>
+      <label class="field full">Resend API Key (order emails)
+        <input name="resend_api_key" type="password" autocomplete="new-password" spellcheck="false" value="" placeholder="${has_resend_api_key ? 'Saved •••• — leave blank to keep' : 'Paste Resend API Key (re_…)'}">
+        <small class="fine">${has_resend_api_key ? 'A key is saved. Leave blank to keep it, or paste a new one to replace it.' : 'From resend.com → API Keys → Create API key, after verifying madewithlovecrochet.com in Resend → Domains. Saved securely and never shown again.'}</small></label>
+      <label class="field full">From email (order emails)
+        <input name="email_from" type="text" autocomplete="off" spellcheck="false" value="${esc(s.email_from || 'orders@madewithlovecrochet.com')}" placeholder="orders@madewithlovecrochet.com">
+        <small class="fine">Customers see this sender. The domain must be verified in Resend.${email_from_source === 'environment' ? ' Currently overridden by a Cloudflare EMAIL_FROM secret.' : ''}</small></label>
       <label class="field">Free shipping over (₹)<input name="free_shipping" inputmode="decimal" value="${Number(s.free_shipping_threshold_paise || 99900) / 100}"></label>
       <label class="field">Shipping fee (₹)<input name="shipping_fee" inputmode="decimal" value="${Number(s.shipping_fee_paise || 7900) / 100}"></label>
       <label class="field full">Return policy (shown on every product)
@@ -2348,7 +2355,7 @@ function renderAdminSettings(data) {
     try {
       await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
         store_name: f.store_name, instagram_url: f.instagram_url, whatsapp_number: f.whatsapp_number, razorpay_key_id: f.razorpay_key_id,
-        razorpay_key_secret: f.razorpay_key_secret, razorpay_webhook_secret: f.razorpay_webhook_secret,
+        razorpay_key_secret: f.razorpay_key_secret, razorpay_webhook_secret: f.razorpay_webhook_secret, resend_api_key: f.resend_api_key, email_from: f.email_from,
         free_shipping_threshold_paise: String(Math.round(Number(f.free_shipping) * 100)),
         shipping_fee_paise: String(Math.round(Number(f.shipping_fee) * 100)),
         return_policy: f.return_policy,

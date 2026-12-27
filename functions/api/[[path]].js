@@ -153,7 +153,7 @@ async function razorpayConfig(env) {
     settings,
   };
 }
-const SECRET_SETTING_KEYS = ['razorpay_key_secret', 'razorpay_webhook_secret'];
+const SECRET_SETTING_KEYS = ['razorpay_key_secret', 'razorpay_webhook_secret', 'resend_api_key', 'email_from', 'resend_api_key'];
 function publicSettings(settings) {
   const out = { ...(settings || {}) };
   for (const key of SECRET_SETTING_KEYS) delete out[key];
@@ -169,6 +169,35 @@ function razorpaySettingsStatus(env, cfg) {
     razorpay_key_secret_source: env.RAZORPAY_KEY_SECRET ? 'environment' : (cfg.settings.razorpay_key_secret ? 'settings' : 'not set'),
     razorpay_webhook_secret_source: env.RAZORPAY_WEBHOOK_SECRET ? 'environment' : (cfg.settings.razorpay_webhook_secret ? 'settings' : 'not set'),
   };
+}
+
+// ---- Order email config (Resend; env first, else owner Settings) ----
+const DEFAULT_EMAIL_FROM = 'orders@madewithlovecrochet.com';
+function emailConfigFrom(env, settings = {}) {
+  const apiKey = env.RESEND_API_KEY || settings.resend_api_key || '';
+  const from = env.EMAIL_FROM || settings.email_from || DEFAULT_EMAIL_FROM;
+  return { apiKey, from, configured: !!(apiKey && from) };
+}
+async function emailConfig(env, settings) {
+  if (!settings) settings = await getSettings(env).catch(() => ({}));
+  return emailConfigFrom(env, settings);
+}
+function emailSettingsStatus(env, settings = {}) {
+  const cfg = emailConfigFrom(env, settings);
+  return {
+    email_configured: cfg.configured,
+    email_from: cfg.from,
+    has_resend_api_key: !!cfg.apiKey,
+    resend_api_key_source: env.RESEND_API_KEY ? 'environment' : (settings.resend_api_key ? 'settings' : 'not set'),
+    email_from_source: env.EMAIL_FROM ? 'environment' : (settings.email_from ? 'settings' : 'default'),
+  };
+}
+function validEmailFrom(v) {
+  const value = String(v || '').trim();
+  if (!value) return DEFAULT_EMAIL_FROM;
+  if (validEmail(value)) return value;
+  const m = value.match(/^[^<>]{1,60}<([^<>\s]+@[^<>\s]+\.[^<>\s]+)>$/);
+  return m && validEmail(m[1]) ? value : null;
 }
 
 // ---- Colour variants (products.colors JSON + order_items.variant) ----
@@ -320,9 +349,10 @@ async function markPaid(env, order, paymentId) {
 
 
 // ---- Order emails (Resend HTTP API, ready-to-connect) ----
-// Ready when RESEND_API_KEY + EMAIL_FROM secrets are set. If either is
-// missing, sending is skipped silently — email must NEVER fail an order.
-const emailConfigured = (env) => !!(env.RESEND_API_KEY && env.EMAIL_FROM);
+// Ready when a Resend API key is set (env RESEND_API_KEY or owner
+// Settings) with a From address (env EMAIL_FROM, Settings, or the
+// orders@madewithlovecrochet.com default). If no key, sending is
+// skipped silently — email must NEVER fail an order.
 const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inr = (paise) => '₹' + (Number(paise || 0) / 100)
@@ -344,16 +374,18 @@ function scheduleEmail(context, promise) {
   } catch { /* fire-and-forget fallback */ }
   return p;
 }
-async function sendEmail(env, { to, subject, html, text }) {
+async function sendEmail(env, { to, subject, html, text }, settings) {
   const recipients = (Array.isArray(to) ? to : [to]).filter((e) => validEmail(String(e || '')));
   if (!recipients.length) return false;
+  const cfg = await emailConfig(env, settings);
+  if (!cfg.configured) return false;
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
-      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      authorization: `Bearer ${cfg.apiKey}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ from: env.EMAIL_FROM, to: recipients, subject, html, text }),
+    body: JSON.stringify({ from: cfg.from, to: recipients, subject, html, text }),
   });
   if (!res.ok) throw new Error(`Resend responded ${res.status}`);
   return true;
@@ -453,7 +485,7 @@ function orderEmail({ order, items, origin, instagramUrl, audience, kind }) {
 // when the confirmation is sent/scheduled (or already was).
 async function queueOrderConfirmation(context, order) {
   const { env, request } = context;
-  if (!order || order.payment_status !== 'paid' || !emailConfigured(env)) return false;
+  if (!order || order.payment_status !== 'paid' || !(await emailConfig(env)).configured) return false;
   try {
     await ensureEmailSentColumn(env);
     const claim = await env.DB.prepare(
@@ -472,11 +504,11 @@ async function queueOrderConfirmation(context, order) {
       };
       const sends = [];
       if (validEmail(full.email)) {
-        sends.push(sendEmail(env, { to: [full.email], ...orderEmail({ ...common, audience: 'customer' }) }));
+        sends.push(sendEmail(env, { to: [full.email], ...orderEmail({ ...common, audience: 'customer' }) }, settings));
       }
       const owners = adminEmails(env).filter(validEmail);
       if (owners.length) {
-        sends.push(sendEmail(env, { to: owners, ...orderEmail({ ...common, audience: 'owner' }) }));
+        sends.push(sendEmail(env, { to: owners, ...orderEmail({ ...common, audience: 'owner' }) }, settings));
       }
       const results = await Promise.allSettled(sends);
       if (results.some((r) => r.status === 'rejected')) throw new Error('email send failed');
@@ -494,7 +526,7 @@ async function queueOrderConfirmation(context, order) {
 // Customer email when the owner changes order status.
 async function queueStatusEmail(context, order) {
   const { env, request } = context;
-  if (!order || !emailConfigured(env) || !validEmail(order.email)) return false;
+  if (!order || !(await emailConfig(env)).configured || !validEmail(order.email)) return false;
   if (!['confirmed', 'shipped', 'delivered', 'cancelled'].includes(order.status)) return false;
   const task = (async () => {
     const full = await orderWithItems(env, order);
@@ -506,7 +538,7 @@ async function queueStatusEmail(context, order) {
         order: full, items: full.items || [], origin,
         instagramUrl: settings.instagram_url, audience: 'customer', kind: 'status',
       }),
-    });
+    }, settings);
   })();
   scheduleEmail(context, task);
   return true;
@@ -783,7 +815,7 @@ export async function onRequest(context) {
         store_name: cfg.settings.store_name || 'Made With Love Crochet',
         instagram_url: cfg.settings.instagram_url || 'https://www.instagram.com/made_withlove_crochet/',
         payments_configured: !!(cfg.keyId && cfg.keySecret),
-        email_configured: emailConfigured(env),
+        email_configured: emailConfigFrom(env, cfg.settings).configured,
         razorpay_key_id: cfg.keyId || '',
         free_shipping_threshold_paise: Number(cfg.settings.free_shipping_threshold_paise || 99900),
         shipping_fee_paise: Number(cfg.settings.shipping_fee_paise || 7900),
@@ -1412,15 +1444,14 @@ export async function onRequest(context) {
           settings: publicSettings(cfg.settings),
           ...razorpaySettingsStatus(env, cfg),
           owner_emails: adminEmails(env),
-          email_configured: emailConfigured(env),
-          email_from: env.EMAIL_FROM || '',
+          ...emailSettingsStatus(env, cfg.settings),
         });
       }
 
       if (method === 'PUT' && route === 'admin/settings') {
         const body = await readJson(request, 950000);
         const allowed = ['store_name', 'instagram_url', 'whatsapp_number', 'razorpay_key_id',
-          'razorpay_key_secret', 'razorpay_webhook_secret',
+          'razorpay_key_secret', 'razorpay_webhook_secret', 'resend_api_key', 'email_from',
           'free_shipping_threshold_paise', 'shipping_fee_paise',
           'shipping_days_min', 'shipping_days_max', 'return_policy',
           'about_photo', 'about_title', 'about_story'];
@@ -1471,6 +1502,19 @@ export async function onRequest(context) {
                 return err('Razorpay Webhook Secret should be at least 8 characters with no spaces.');
               }
             }
+            if (key === 'resend_api_key') {
+              if (!value) continue; // blank = keep existing saved key
+              if (!/^re_[A-Za-z0-9_-]{8,}$/.test(value) || value.length > 200) {
+                return err('Resend API Key should look like re_… — paste the full key (no spaces).');
+              }
+            }
+            if (key === 'email_from') {
+              const from = validEmailFrom(value);
+              if (from === null) {
+                return err('From email must be an email address, e.g. orders@madewithlovecrochet.com');
+              }
+              value = from;
+            }
             updates.push([key, value]);
           }
         }
@@ -1481,7 +1525,7 @@ export async function onRequest(context) {
             .bind(key, value).run();
         }
         const cfg = await razorpayConfig(env);
-        return json({ settings: publicSettings(cfg.settings), ...razorpaySettingsStatus(env, cfg) });
+        return json({ settings: publicSettings(cfg.settings), ...razorpaySettingsStatus(env, cfg), ...emailSettingsStatus(env, cfg.settings) });
       }
     }
 

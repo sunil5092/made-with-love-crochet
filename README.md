@@ -78,18 +78,19 @@ Free setup:
    Resend's test sender (`onboarding@resend.dev`) can only email your own
    Resend account address, not customers.
 3. **API Keys → Create API key** (sending access). Copy it once.
-4. In Cloudflare (Pages/Worker → Settings → Variables and Secrets) add as
-   **Secret** type: `RESEND_API_KEY` = the key, and
-   `EMAIL_FROM` = `Made With Love Crochet <orders@yourdomain.com>`
-   (the domain must match the verified domain from step 2).
-5. Redeploy. Owner Dashboard → **Settings** should show
-   “✓ Order emails connected”. Place a Razorpay test order to confirm the
-   customer + owner emails arrive.
+4. Paste the key in Owner Dashboard → **Settings → Resend API Key**
+   (write-only password field; blank keeps the saved key; it is never
+   returned by any API) and set **From email**
+   (default `orders@madewithlovecrochet.com`; the domain must match the
+   verified domain from step 2). Alternatively add `RESEND_API_KEY` /
+   `EMAIL_FROM` as Cloudflare secrets — environment values take precedence
+   over dashboard-saved values.
+5. Save settings — it should show “✓ Order emails connected”. Place a
+   Razorpay test order to confirm the customer + owner emails arrive.
 
-Until both secrets are set, **no emails are sent** and nothing breaks:
-checkout still works, and customers see the on-screen confirmation with their
-order code for tracking. The API key lives only in Cloudflare secrets —
-never in the dashboard, code, or GitHub.
+Until a key is set, **no emails are sent** and nothing breaks: checkout
+still works, and customers see the on-screen confirmation with their order
+code for tracking. Never put the API key in code or GitHub.
 
 
 ## Local development (optional)
