@@ -113,24 +113,33 @@ function renderCounts() {
 let chromeTransitioning = false;
 let chromeTransitionTimer = null;
 let productChromeRaf = null;
+let menuChromeRaf = null;
+/* Nav-only chrome reasons: product sheet and menu drawer both hide the
+   ticker + search. Tracked separately so swapping product <-> menu keeps
+   the chrome collapsed (no expand/collapse flicker), while closing the
+   last one expands it back. */
+let productChromeOpen = false;
+let menuChromeOpen = false;
+let chromeCollapsed = false;
 function syncChromeHeight() {
   const header = $('.site-header');
   const nav = $('.site-header .nav');
   if (nav) document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
-  if (header && !document.body.classList.contains('product-open') && !chromeTransitioning) {
+  if (header && !chromeCollapsed && !chromeTransitioning) {
     document.documentElement.style.setProperty('--chrome-h', `${header.offsetHeight}px`);
   }
 }
-/* Collapse/expand the ticker + search around the product sheet, smoothly.
-   The sheet top (--sheet-top) animates in CSS over the same duration. */
-function setProductChrome(open) {
-  if (productChromeRaf) { cancelAnimationFrame(productChromeRaf); productChromeRaf = null; }
-  const isOpen = document.body.classList.contains('product-open');
-  if (open === isOpen) return;
+/* Collapse/expand the ticker + search, smoothly. The sheet/drawer top
+   (--sheet-top) animates in CSS over the same duration. */
+function applyChromeCollapse() {
+  document.body.classList.toggle('product-open', productChromeOpen);
+  document.body.classList.toggle('menu-open', menuChromeOpen);
+  const open = productChromeOpen || menuChromeOpen;
+  if (open === chromeCollapsed) return;
+  chromeCollapsed = open;
   const search = $('#headerSearch');
   const ticker = $('.site-header .topbar');
   if (open && search && search.contains(document.activeElement)) document.activeElement.blur();
-  document.body.classList.toggle('product-open', open);
   [search, ticker].forEach((el) => {
     if (!el) return;
     el.inert = open;
@@ -142,6 +151,16 @@ function setProductChrome(open) {
     chromeTransitioning = false;
     syncChromeHeight();
   }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 440);
+}
+function setProductChrome(open) {
+  if (productChromeRaf) { cancelAnimationFrame(productChromeRaf); productChromeRaf = null; }
+  productChromeOpen = open;
+  applyChromeCollapse();
+}
+function setMenuChrome(open) {
+  if (menuChromeRaf) { cancelAnimationFrame(menuChromeRaf); menuChromeRaf = null; }
+  menuChromeOpen = open;
+  applyChromeCollapse();
 }
 syncChromeHeight();
 window.addEventListener('resize', syncChromeHeight);
@@ -210,9 +229,12 @@ const LAYER_SELECTORS = ['#cartDrawer', '#productModal', '#authModal', '#checkou
 function openLayer(el) {
   syncChromeHeight();
   lockScroll('layer'); /* before closeMenu so a menu->layer swap stays locked */
+  const isProduct = el.id === 'productModal';
+  /* Menu -> product: claim the nav-only chrome before the menu releases
+     it, so the search never flashes back between the two. */
+  if (isProduct && menuChromeOpen) setProductChrome(true);
   closeMenu({ returnFocus: false });
   LAYER_SELECTORS.forEach((sel) => { const layer = $(sel); if (layer && layer !== el) layer.hidden = true; });
-  const isProduct = el.id === 'productModal';
   if (!isProduct) setProductChrome(false); /* search/ticker return for other sheets */
   el.hidden = false; $('#scrim').hidden = false;
   document.body.classList.add('layer-open');
@@ -1979,9 +2001,14 @@ function renderMenuCats() {
     closeMenu({ returnFocus: false });
     document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   }));
+  const cats = $('#menuCats');
+  if (!cats.hidden && cats.classList.contains('expanded')) cats.style.maxHeight = `${cats.scrollHeight}px`;
 }
 function openMenu() {
   if (menuWasOpen) { closeLayers(); return; }
+  /* Product -> menu: claim the nav-only chrome before the product sheet
+     releases it, so the search never flashes back between the two. */
+  if (productChromeOpen) setMenuChrome(true);
   closeLayers(); /* product/other sheet closes, menu layers in its place */
   syncChromeHeight();
   renderMenuCats();
@@ -1990,13 +2017,23 @@ function openMenu() {
   menuDrawer.inert = false; menuDrawer.removeAttribute('aria-hidden');
   menuDrawer.classList.add('open'); menuWasOpen = true;
   $('#scrim').hidden = false; document.body.classList.add('layer-open');
-  lockScroll('menu');
+  lockScroll('menu'); /* freeze full-chrome padding before collapsing */
+  /* Nav-only header while the menu is open: ticker + search collapse and
+     the drawer rises to just under the nav, like the product sheet.
+     Next frame so drawer slide and chrome collapse animate together. */
+  if (!menuChromeOpen) {
+    menuChromeRaf = requestAnimationFrame(() => {
+      menuChromeRaf = null;
+      if (menuWasOpen) setMenuChrome(true);
+    });
+  }
   menuBtn.setAttribute('aria-expanded', 'true');
   $('#menuClose').focus();
 }
 function closeMenu({ returnFocus = true } = {}) {
   if (!menuWasOpen) return;
   menuWasOpen = false;
+  setMenuChrome(false); /* ticker + search expand back (unless product holds them) */
   menuDrawer.classList.remove('open');
   menuDrawer.setAttribute('aria-hidden', 'true'); menuDrawer.inert = true;
   menuBtn.setAttribute('aria-expanded', 'false');
@@ -2016,11 +2053,24 @@ $('#menuCatsToggle').addEventListener('click', () => {
   $('#menuCatsToggle').setAttribute('aria-expanded', String(open));
   $('#menuCatsToggle').classList.toggle('cats-open', open);
   if (open) {
+    renderMenuCats(); /* fresh tiles: All pieces + every dynamic category */
     cats.hidden = false;
-    requestAnimationFrame(() => requestAnimationFrame(() => cats.classList.add('expanded')));
+    /* Animate to the grid's exact height so every tile is shown, however
+       many categories the owner has added (no fixed cap clipping rows). */
+    cats.style.maxHeight = '0px';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      cats.classList.add('expanded');
+      cats.style.maxHeight = `${cats.scrollHeight}px`;
+    }));
   } else {
-    cats.classList.remove('expanded');
-    setTimeout(() => { if (!cats.classList.contains('expanded')) cats.hidden = true; }, reducedMotion ? 0 : 380);
+    cats.style.maxHeight = `${cats.scrollHeight}px`;
+    requestAnimationFrame(() => {
+      cats.classList.remove('expanded');
+      cats.style.maxHeight = '0px';
+    });
+    setTimeout(() => {
+      if (!cats.classList.contains('expanded')) { cats.hidden = true; cats.style.maxHeight = ''; }
+    }, reducedMotion ? 0 : 380);
   }
 });
 $('#menuWishlist').addEventListener('click', () => {

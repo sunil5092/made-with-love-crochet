@@ -2357,3 +2357,21 @@ body.layer-open .whatsapp-float{opacity:0;pointer-events:none;transform:translat
   .whatsapp-float svg{width:30px;height:30px}
 }
 @media(prefers-reduced-motion:reduce){.whatsapp-float{transition:none}}
+
+/* ===== Menu open: nav-only header (same as product open) =====
+   While the menu drawer is open the ticker + search collapse away and
+   the drawer/scrim rise to just under the nav (--sheet-top). Closing
+   the menu expands them back. app.js toggles body.menu-open. */
+body.menu-open{--sheet-top:var(--nav-h)}
+body.menu-open .site-header .topbar{max-height:0;padding-block:0!important;opacity:0}
+body.menu-open .header-search{max-height:0;padding-top:0;padding-bottom:0;opacity:0;pointer-events:none}
+body.menu-open .nav-links{opacity:0;visibility:hidden;pointer-events:none}
+
+/* Menu categories: all arch tiles, full drawer width, no row clipping.
+   app.js animates max-height to the grid's exact scrollHeight; the large
+   expanded cap here is only a fallback so extra category rows (owner can
+   add categories) are never cut off. */
+.menu-cats{grid-template-columns:repeat(3,minmax(0,1fr));margin:.35rem .2rem .7rem}
+.menu-cats.expanded{max-height:4000px}
+.menu-cat-arch{min-width:0}
+.menu-cat-arch-name{overflow-wrap:anywhere}
