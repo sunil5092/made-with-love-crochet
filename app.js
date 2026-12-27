@@ -1386,7 +1386,21 @@ $('#ownerLink').addEventListener('click', showAdmin);
     }, { rootMargin: '-35% 0px -55% 0px' }).observe(shop);
   }
 })();
-$('#searchInput').addEventListener('input', (e) => { state.query = e.target.value.trim(); renderProducts(); });
+(function headerSearch() {
+  const input = $('#searchInput');
+  const form = $('#headerSearch');
+  if (!input) return;
+  const scrollToShop = () => document.querySelector('#shop')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+  input.addEventListener('input', (e) => {
+    const wasEmpty = !state.query;
+    state.query = e.target.value.trim();
+    renderProducts();
+    // First character typed: bring the (live-filtered) collection into view.
+    // Clearing just restores the full list in place — no scroll jump.
+    if (wasEmpty && state.query) scrollToShop();
+  });
+  form?.addEventListener('submit', (e) => { e.preventDefault(); scrollToShop(); input.blur(); });
+})();
 $('#sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; renderProducts(); });
 $('#trackForm').addEventListener('submit', async (e) => {
   e.preventDefault();

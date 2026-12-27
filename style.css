@@ -1825,3 +1825,45 @@ footer em,.footer .love-word{color:#8f1d47!important}
 .admin-cat-actions{display:flex;gap:.4rem;margin-left:auto}
 .admin-cat-actions .small-btn{min-height:40px}
 @media(max-width:640px){.admin-cat-actions{margin-left:0;width:100%}.admin-cat-actions .small-btn{flex:1}}
+
+/* Header search: full-width pill directly under the header nav.
+   Lives inside .site-header, so it sticks together with the header. */
+.header-search{
+  padding:.15rem 1rem .85rem;
+  background:linear-gradient(180deg,rgba(255,247,249,.96),rgba(255,238,243,.94));
+}
+.header-search-pill{
+  display:flex;align-items:center;gap:.7rem;
+  width:100%;max-width:760px;margin-inline:auto;
+  min-height:54px;padding:.35rem 1.15rem;
+  background:#fff0f4;
+  border:1.5px solid rgba(231,84,128,.45);
+  border-radius:999px;
+  box-shadow:0 6px 18px rgba(214,61,110,.10);
+  transition:border-color .25s ease,box-shadow .3s ease,background-color .25s ease;
+}
+.header-search-pill svg{width:22px;height:22px;flex:0 0 auto;color:#d63d6e}
+.header-search-pill input{
+  flex:1 1 auto;min-width:0;width:100%;
+  border:0!important;background:transparent!important;box-shadow:none!important;
+  outline:none;padding:.45rem 0;
+  font:inherit;font-size:16px;color:#3d2430;
+}
+.header-search-pill input::placeholder{color:rgba(94,53,71,.62)}
+.header-search-pill:focus-within{
+  background:#ffffff;border-color:#e75480;
+  box-shadow:0 0 0 4px rgba(231,84,128,.16),0 8px 22px rgba(214,61,110,.14);
+}
+/* Old toolbar search removed; sort stays, aligned right */
+.toolbar{justify-content:flex-end}
+/* Keep anchored sections clear of the taller sticky header + search */
+#categories,#shop,#story,#track,#top{scroll-margin-top:158px}
+@media(max-width:760px){
+  .header-search{padding:.1rem .9rem .75rem}
+  .header-search-pill{min-height:52px;padding:.3rem 1.05rem}
+  .header-search-pill input{font-size:16px}
+  #categories,#shop,#story,#track,#top{scroll-margin-top:150px}
+}
+@media(prefers-reduced-motion:reduce){
+  .header-search-pill{transition:none}
+}

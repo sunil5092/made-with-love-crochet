@@ -47,6 +47,12 @@
       </button>
     </div>
   </nav>
+  <form class="header-search" id="headerSearch" role="search">
+    <label class="header-search-pill">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="searchInput" type="search" placeholder="Search flowers, bags, plushies, dresses…" aria-label="Search products" autocomplete="off" enterkeyhint="search">
+    </label>
+  </form>
 </header>
 <main id="top">
   <section class="hero">
@@ -63,10 +69,6 @@
   <section class="section reveal" id="shop">
     <div class="section-head"><h2>The collection</h2><p id="shopMeta">Loading handmade pieces…</p></div>
     <div class="toolbar">
-      <label class="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-        <input id="searchInput" type="search" placeholder="Search bunny, tote, bouquet…" aria-label="Search products">
-      </label>
       <div class="chips" id="categoryChips" aria-label="Categories"></div>
       <select id="sortSelect" aria-label="Sort products">
         <option value="featured">Featured</option><option value="price-low">Price: low to high</option>
