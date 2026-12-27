@@ -31,6 +31,40 @@ function toast(message) {
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3400);
 }
+const INSTAGRAM_DM_URL = 'https://www.instagram.com/made_withlove_crochet/';
+function stockCap(product) { return Math.max(0, Math.floor(Number(product?.stock) || 0)); }
+function cartQtyForProduct(id) {
+  return state.cart.filter((l) => l.product_id === id)
+    .reduce((sum, l) => sum + Math.max(0, Math.floor(Number(l.quantity) || 0)), 0);
+}
+function stockLimitMessage(stock) {
+  return `Only ${stock} available right now. Need more? DM us on Instagram for a custom order`;
+}
+function toastStockLimit(stock) {
+  const el = $('#toast');
+  el.innerHTML = `${esc(stockLimitMessage(stock))} <a href="${INSTAGRAM_DM_URL}" target="_blank" rel="noopener">DM us</a>`;
+  el.hidden = false;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 6500);
+}
+function sanitizeCartStock() {
+  if (!state.products.length) return false;
+  const used = new Map(); let changed = false;
+  state.cart = state.cart.filter((line) => {
+    const product = productById(line.product_id);
+    if (!product) return true;
+    const cap = stockCap(product);
+    const already = used.get(line.product_id) || 0;
+    const allowed = Math.max(0, Math.min(20, cap - already));
+    const qty = Math.max(0, Math.floor(Number(line.quantity) || 0));
+    if (qty > allowed) { line.quantity = allowed; changed = true; }
+    used.set(line.product_id, already + line.quantity);
+    if (line.quantity < 1) { changed = true; return false; }
+    return true;
+  });
+  if (changed) localStorage.setItem('mwl_cart', JSON.stringify(state.cart));
+  return changed;
+}
 function whatsappNumber() {
   const digits = String(state.config?.whatsapp_number || '').replace(/\D/g, '');
   return /^\d{10,15}$/.test(digits) ? digits : '';
@@ -811,19 +845,29 @@ function addToCart(id, quantity = 1, sourceBtn, opts = {}) {
     const match = colors.find((c) => c.name.toLowerCase() === String(variant).toLowerCase());
     variant = match ? match.name : colors[0].name;
   } else variant = '';
+  const cap = stockCap(product);
+  if (!product || cap <= 0) { toastStockLimit(0); return false; }
+  const requested = Math.max(1, Math.floor(Number(quantity) || 1));
+  const inCart = cartQtyForProduct(id);
   const line = state.cart.find((l) => l.product_id === id && (l.variant || '') === variant);
-  if (line) line.quantity = Math.min(line.quantity + quantity, 20);
-  else state.cart.push({ product_id: id, quantity, ...(variant ? { variant } : {}) });
+  const lineRoom = 20 - (line ? line.quantity : 0);
+  const allowed = Math.max(0, Math.min(requested, cap - inCart, lineRoom));
+  if (allowed <= 0) { toastStockLimit(cap); return false; }
+  if (line) line.quantity += allowed;
+  else state.cart.push({ product_id: id, quantity: allowed, ...(variant ? { variant } : {}) });
   saveCart();
-  if (opts.buyNow) { openCheckout(); return; }
-  toast('Added to your bag');
+  if (allowed < requested) toastStockLimit(cap);
+  if (opts.buyNow) { openCheckout(); return true; }
+  if (allowed >= requested) toast('Added to your bag');
   flyToBag(sourceBtn);
   setTimeout(() => openLayer($('#cartDrawer')), reducedMotion ? 0 : 480);
+  return true;
 }
 function cleanDescription(text) {
   return String(text || '').replace(/\s*Sample product[^.]*\./gi, '').trim();
 }
 function renderCart() {
+  sanitizeCartStock();
   renderCounts();
   const { lines, subtotal, shipping, total } = cartTotals();
   const threshold = state.config.free_shipping_threshold_paise;
@@ -853,7 +897,16 @@ function renderCart() {
   $$('#cartItems [data-qty]').forEach((b) => b.addEventListener('click', () => {
     const [li, delta] = b.dataset.qty.split('|').map(Number);
     const idx = cartIndexOf(li);
-    if (idx >= 0) { state.cart[idx].quantity += delta; if (state.cart[idx].quantity < 1) state.cart.splice(idx, 1); }
+    if (idx >= 0) {
+      const line = state.cart[idx];
+      const product = productById(line.product_id);
+      const cap = stockCap(product);
+      if (delta > 0 && (cartQtyForProduct(line.product_id) >= cap || line.quantity >= 20)) {
+        toastStockLimit(cap); return;
+      }
+      line.quantity += delta;
+      if (line.quantity < 1) state.cart.splice(idx, 1);
+    }
     saveCart();
   }));
   $$('#cartItems [data-remove]').forEach((b) => b.addEventListener('click', () => {
@@ -909,7 +962,7 @@ function openProduct(id) {
     $$('#productDetail .gallery-slide').forEach((sl, n) => sl.setAttribute('aria-hidden', String(n !== index)));
   };
   const draw = () => {
-    const qtyNow = Math.max(1, Math.min(20, Math.floor(Number($('#detailQty')?.value)) || 1));
+    const qtyNow = Math.max(1, Math.min(20, Math.max(1, stockCap(p)), Math.floor(Number($('#detailQty')?.value)) || 1));
     $('#productDetail').innerHTML = `<div class="detail ref-detail">
       <div class="detail-gallery">
         <div class="gallery-main-wrap" id="galleryWrap" ${galleryImages.length > 1 ? 'role="region" aria-roledescription="carousel" aria-label="Product photos"' : ''}>
@@ -946,6 +999,7 @@ function openProduct(id) {
             <button type="button" id="detailQtyPlus" aria-label="Increase quantity" ${soldOut ? 'disabled' : ''}>+</button>
           </span>
         </div>
+        <p class="stock-limit-note" id="detailStockLimit" hidden>Only ${stockCap(p)} available right now. Need more? <a href="${INSTAGRAM_DM_URL}" target="_blank" rel="noopener">DM us on Instagram for a custom order</a></p>
         <div class="trust-badges" aria-label="Why shop with us">
           <div class="trust-badge"><span class="trust-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="17.5" cy="5" r="2.6" fill="currentColor" stroke="none"/><path d="m16.4 5 .8.8 1.5-1.6" stroke="#fff" stroke-width="1.4"/></svg></span><span>Secure<br>Payments</span></div>
           <div class="trust-badge"><span class="trust-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="5.5"/><path d="m9.6 10 1.8 1.8 3.2-3.4"/><path d="m8.8 14.8-1.6 5.7 4.8-2.4 4.8 2.4-1.6-5.7"/></svg></span><span>Assured<br>Quality</span></div>
@@ -1018,7 +1072,16 @@ function openProduct(id) {
       wrap.addEventListener('pointercancel', endDrag);
     }
     const qtyInput = $('#detailQty');
-    const setQty = (v) => { qtyInput.value = Math.max(1, Math.min(20, Math.floor(v) || 1)); };
+    const maxDetailQty = Math.max(1, Math.min(20, stockCap(p)));
+    const showStockLimit = () => {
+      const note = $('#detailStockLimit'); if (note) note.hidden = false;
+      toastStockLimit(stockCap(p));
+    };
+    const setQty = (v) => {
+      const wanted = Math.floor(v) || 1;
+      qtyInput.value = Math.max(1, Math.min(maxDetailQty, wanted));
+      if (wanted > maxDetailQty) showStockLimit();
+    };
     $('#detailQtyMinus')?.addEventListener('click', () => setQty(Number(qtyInput.value) - 1));
     $('#detailQtyPlus')?.addEventListener('click', () => setQty(Number(qtyInput.value) + 1));
     qtyInput?.addEventListener('change', () => setQty(Number(qtyInput.value)));
@@ -1088,12 +1151,12 @@ function openProduct(id) {
     });
     $('#detailAdd')?.addEventListener('click', (e) => {
       if (soldOut) return;
-      const qty = Math.max(1, Math.min(20, Math.floor(Number(qtyInput.value)) || 1));
+      const qty = Math.max(1, Math.min(maxDetailQty, Math.floor(Number(qtyInput.value)) || 1));
       closeLayers(); addToCart(p.id, qty, e.currentTarget, { variant: selectedColor });
     });
     $('#detailBuy')?.addEventListener('click', () => {
       if (soldOut) return;
-      const qty = Math.max(1, Math.min(20, Math.floor(Number(qtyInput.value)) || 1));
+      const qty = Math.max(1, Math.min(maxDetailQty, Math.floor(Number(qtyInput.value)) || 1));
       addToCart(p.id, qty, null, { buyNow: true, variant: selectedColor });
     });
     $('#detailWish').addEventListener('click', () => { const card=$('#productModal .modal-card'); const st=card?.scrollTop||0; toggleWishlist(p.id); draw(); if(card) card.scrollTop=st; });
