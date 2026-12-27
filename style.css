@@ -1,12 +1,13 @@
 /* Made With Love Crochet — light pinkish gradient, calm boutique system.
    Logo colours: dusty rose, pale blush gift tag, peachy terracotta, dark brown script. */
 :root{
+  color-scheme: light only;
   --ink:#3a2721; --dim:#7d5a52; --rose:#a44a5e; --rose-deep:#8f3d50;
   --terracotta:#c97b63; --gold:#c79a5b; --card:#ffffff; --line:rgba(164,74,94,.18);
   --shadow:0 14px 36px rgba(143,61,80,.14); --radius:18px;
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;color-scheme:light only;background:linear-gradient(160deg,#ffe3ec 0%,#ffdfe6 24%,#ffe9dd 52%,#fff6ec 78%,#fffaf1 100%)}
 body{
   margin:0; color:var(--ink); font-family:Nunito,system-ui,sans-serif; line-height:1.55;
   background:
