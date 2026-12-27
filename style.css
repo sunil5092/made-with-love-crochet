@@ -2555,3 +2555,48 @@ footer.site-footer{display:block!important;text-align:left}
 .menu-cat-tile-name{font-size:.68rem;font-weight:700;line-height:1.15;color:#3d2430;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.menu-cat-tile{transition:none}}
+
+/* ===== Menu categories design A: adjacent side panel =====
+   Categories slides a panel in beside the left drawer, covering the
+   rest of the screen width. 2-column icon tiles inside. */
+:root{--menu-w:min(340px,88vw)}
+body.menu-cats-open{--menu-w:min(300px,46vw)}
+.menu-drawer{width:var(--menu-w)!important;transition:transform .48s var(--ease-smooth),width .42s var(--ease-smooth),visibility 0s linear .48s}
+.menu-drawer.open{transition:transform .48s var(--ease-smooth),width .42s var(--ease-smooth)}
+body.menu-cats-open .menu-link{font-size:.92rem;gap:.55rem;padding:.6rem .55rem}
+body.menu-cats-open .menu-ico{flex-basis:34px;width:34px;height:34px}
+body.menu-cats-open .menu-brand strong{font-size:.95rem}
+body.menu-cats-open .menu-brand a{font-size:.72rem}
+.menu-cats-panel{position:fixed;top:var(--sheet-top);bottom:0;left:var(--menu-w);right:0;z-index:58;
+  height:calc(100dvh - var(--sheet-top));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  background:linear-gradient(180deg,#fff7f8 0%,#ffe0ea 55%,#ffd9e4 100%);color:#3d2430;
+  border-left:1.5px solid rgba(231,84,128,.4);box-shadow:-18px 0 44px rgba(143,29,71,.22);
+  padding:1rem 1rem calc(1.2rem + env(safe-area-inset-bottom,0px));
+  transform:translateX(105%);visibility:hidden;opacity:0;
+  transition:transform .42s var(--ease-smooth),opacity .32s ease,left .42s var(--ease-smooth),top .38s var(--ease-smooth),visibility 0s linear .42s}
+.menu-cats-panel.open{transform:none;visibility:visible;opacity:1;
+  transition:transform .42s var(--ease-smooth),opacity .32s ease,left .42s var(--ease-smooth),top .38s var(--ease-smooth)}
+.menu-cats-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:.1rem 0 .9rem}
+.menu-cats-head h2{font-family:Fraunces,serif;font-size:1.45rem;margin:0;color:#3d2430}
+.menu-cats-close{flex:0 0 44px;width:44px;height:44px;font-size:1.35rem;line-height:1}
+.menu-cats-panel .menu-cats{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;
+  margin:0;padding:0;border:0;max-height:none;opacity:1;overflow:visible;transform:none}
+.menu-cats-panel .menu-cat-tile{min-height:104px;padding:.8rem .5rem;border-radius:18px;gap:.5rem}
+.menu-cats-panel .menu-cat-tile-ico{width:48px;height:48px}
+.menu-cats-panel .menu-cat-tile-ico svg{width:26px;height:26px}
+.menu-cats-panel .menu-cat-tile-name{font-size:.82rem}
+#menuCatsToggle.cats-open{background:rgba(246,169,191,.5)}
+@media(min-width:761px){
+  body.menu-cats-open{--menu-w:340px}
+  .menu-cats-panel{padding:1.4rem 1.6rem}
+  .menu-cats-panel .menu-cats{max-width:560px}
+}
+@media(max-width:400px){
+  body.menu-cats-open{--menu-w:48vw}
+  body.menu-cats-open .menu-link{font-size:.85rem}
+  .menu-cats-panel{padding:.85rem .75rem}
+  .menu-cats-panel .menu-cat-tile{min-height:94px}
+}
+@media(prefers-reduced-motion:reduce){
+  .menu-cats-panel,.menu-cats-panel.open,.menu-drawer,.menu-drawer.open{transition:none}
+}

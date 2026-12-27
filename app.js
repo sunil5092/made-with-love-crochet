@@ -323,7 +323,7 @@ function unlockAllScroll() {
 /* iOS: stop touch drags on the scrim/backdrop and any non-scrollable area
    from chaining to the background (pull-to-refresh / rubber-banding).
    Drags inside a sheet's own scroll container are left alone. */
-const SCROLLABLE_SELECTOR = '.modal-card, .drawer, .menu-links, .filter-body, .addr-list';
+const SCROLLABLE_SELECTOR = '.modal-card, .drawer, .menu-links, .menu-cats-panel, .filter-body, .addr-list';
 document.addEventListener('touchmove', (e) => {
   if (scrollLockY === null) return;
   if (e.target.closest && e.target.closest(SCROLLABLE_SELECTOR)) return;
@@ -363,8 +363,8 @@ function closeLayers() {
   unlockAllScroll();
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeLayers(); });
-$('#scrim').addEventListener('click', closeLayers);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLayers(); });
+$('#scrim').addEventListener('click', () => { if (document.body.classList.contains('menu-cats-open')) closeMenuCats(); else closeLayers(); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (document.body.classList.contains('menu-cats-open')) closeMenuCats(); else closeLayers(); });
 
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2183,8 +2183,6 @@ function renderMenuCats() {
     closeMenu({ returnFocus: false });
     document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   }));
-  const cats = $('#menuCats');
-  if (!cats.hidden && cats.classList.contains('expanded')) cats.style.maxHeight = `${cats.scrollHeight}px`;
 }
 function openMenu() {
   if (menuWasOpen) { closeLayers(); return; }
@@ -2213,6 +2211,7 @@ function openMenu() {
   $('#menuClose').focus();
 }
 function closeMenu({ returnFocus = true } = {}) {
+  closeMenuCats({ returnFocus: false });
   if (!menuWasOpen) return;
   menuWasOpen = false;
   setMenuChrome(false); /* ticker + search expand back (unless product holds them) */
@@ -2230,30 +2229,35 @@ menuBtn.addEventListener('click', openMenu);
 $$('.site-header a[href^="#"]').forEach((a) => a.addEventListener('click', () => closeLayers()));
 $('#menuClose').addEventListener('click', () => closeLayers());
 $$('#menuDrawer [data-menu-close]').forEach((a) => a.addEventListener('click', () => closeMenu({ returnFocus: false })));
+let menuCatsWasOpen = false;
+function openMenuCats() {
+  renderMenuCats();
+  const panel = $('#menuCatsPanel');
+  panel.inert = false; panel.removeAttribute('aria-hidden');
+  document.body.classList.add('menu-cats-open');
+  requestAnimationFrame(() => panel.classList.add('open'));
+  menuCatsWasOpen = true;
+  $('#menuCatsToggle').setAttribute('aria-expanded', 'true');
+  $('#menuCatsToggle').classList.add('cats-open');
+}
+function closeMenuCats({ returnFocus = true } = {}) {
+  if (!menuCatsWasOpen) return;
+  menuCatsWasOpen = false;
+  const panel = $('#menuCatsPanel');
+  panel.classList.remove('open');
+  panel.setAttribute('aria-hidden', 'true'); panel.inert = true;
+  document.body.classList.remove('menu-cats-open');
+  $('#menuCatsToggle').setAttribute('aria-expanded', 'false');
+  $('#menuCatsToggle').classList.remove('cats-open');
+  if (returnFocus && menuWasOpen) $('#menuCatsToggle').focus();
+}
 $('#menuCatsToggle').addEventListener('click', () => {
-  const cats = $('#menuCats'); const open = cats.hidden;
-  $('#menuCatsToggle').setAttribute('aria-expanded', String(open));
-  $('#menuCatsToggle').classList.toggle('cats-open', open);
-  if (open) {
-    renderMenuCats(); /* fresh tiles: All pieces + every dynamic category */
-    cats.hidden = false;
-    /* Animate to the grid's exact height so every tile is shown, however
-       many categories the owner has added (no fixed cap clipping rows). */
-    cats.style.maxHeight = '0px';
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      cats.classList.add('expanded');
-      cats.style.maxHeight = `${cats.scrollHeight}px`;
-    }));
-  } else {
-    cats.style.maxHeight = `${cats.scrollHeight}px`;
-    requestAnimationFrame(() => {
-      cats.classList.remove('expanded');
-      cats.style.maxHeight = '0px';
-    });
-    setTimeout(() => {
-      if (!cats.classList.contains('expanded')) { cats.hidden = true; cats.style.maxHeight = ''; }
-    }, reducedMotion ? 0 : 380);
-  }
+  if (menuCatsWasOpen) closeMenuCats(); else openMenuCats();
+});
+$('#menuCatsClose').addEventListener('click', () => closeMenuCats());
+/* Tap panel background (outside tiles) closes panel, menu stays open */
+$('#menuCatsPanel').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget || e.target.id === 'menuCats') closeMenuCats();
 });
 $('#menuWishlist').addEventListener('click', () => {
   state.wishlistOnly = true; renderProducts(); renderMenuCats();
@@ -2264,9 +2268,10 @@ $('#menuWishlist').addEventListener('click', () => {
 $('#menuAccount').addEventListener('click', () => { closeMenu({ returnFocus: false }); renderAuth(); openLayer($('#authModal')); });
 $('#menuOwner').addEventListener('click', () => { closeMenu({ returnFocus: false }); showAdmin(); });
 $('#menuAbout').addEventListener('click', () => { closeMenu({ returnFocus: false }); openAbout(); });
-menuDrawer.addEventListener('keydown', (e) => {
-  if (e.key !== 'Tab') return;
-  const focusables = $$('a[href], button:not([disabled])', menuDrawer).filter((el) => el.offsetParent !== null);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab' || !menuWasOpen) return;
+  const trapRoot = menuCatsWasOpen ? document : menuDrawer;
+  const focusables = $$('#menuDrawer a[href], #menuDrawer button:not([disabled]), #menuCatsPanel button:not([disabled])', trapRoot).filter((el) => el.offsetParent !== null);
   if (!focusables.length) return;
   const first = focusables[0]; const last = focusables[focusables.length - 1];
   if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
