@@ -1780,3 +1780,7 @@ footer em,.footer .love-word{color:#8f1d47!important}
 .gallery-dots button{width:7px;height:7px;border-radius:50%;border:0;background:rgba(255,255,255,.65);padding:0;cursor:pointer;transition:all .25s}
 .gallery-dots button.active{width:20px;border-radius:999px;background:#fff}
 .gallery-main{transition:opacity .35s}
+
+/* Bigger scrolling top text */
+.topbar{font-size:1.02rem!important;font-weight:700;padding-block:.65rem!important}
+@media(max-width:760px){.topbar{font-size:.98rem!important}}
