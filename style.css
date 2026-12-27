@@ -2375,3 +2375,5 @@ body.menu-open .nav-links{opacity:0;visibility:hidden;pointer-events:none}
 .menu-cats.expanded{max-height:4000px}
 .menu-cat-arch{min-width:0}
 .menu-cat-arch-name{overflow-wrap:anywhere}
+html,body{overflow-x:clip!important}
+.site-header{position:sticky!important;top:0!important;z-index:80!important}
