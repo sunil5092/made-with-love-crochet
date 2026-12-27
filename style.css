@@ -2101,3 +2101,40 @@ footer em,.footer .love-word{color:#8f1d47!important}
 @keyframes heroShimmer{from{background-position:120% 0}to{background-position:-100% 0}}
 @media(max-width:760px){.hero-skeleton{width:min(330px,100%)}.hero-skeleton-window{border-width:8px}}
 @media(prefers-reduced-motion:reduce){.hero-skeleton-window{animation:none}}
+
+/* ===== Clean header + header stays visible above product sheet =====
+   Chrome = ticker + nav (menu left, logo centre, Account + Bag right) +
+   search, all inside the sticky .site-header. --chrome-h is measured in
+   app.js (syncChromeHeight); fallbacks match the current chrome size.
+   Sheets, drawers and the scrim all start below the chrome, and the
+   header sits above them so its controls stay clickable. */
+:root{--chrome-h:172px}
+@media(max-width:760px){:root{--chrome-h:161px}}
+.site-header{z-index:80}
+#categories,#shop,#story,#track,#top{scroll-margin-top:calc(var(--chrome-h) + 12px)}
+
+/* Scrim + sheets live below the chrome, never over it */
+.scrim{top:var(--chrome-h);z-index:50}
+.modal{top:var(--chrome-h);z-index:70;padding:1rem}
+.modal-card{max-height:calc(100dvh - var(--chrome-h) - 2rem)}
+.drawer{top:var(--chrome-h);height:calc(100dvh - var(--chrome-h));z-index:75}
+.menu-drawer{top:var(--chrome-h);height:calc(100dvh - var(--chrome-h));z-index:75}
+.filter-backdrop{top:var(--chrome-h)}
+
+/* Close stays inside the sheet and visible while the sheet scrolls */
+.modal-close{position:sticky;top:.7rem;float:right;z-index:5;
+  margin:-.4rem -.4rem -44px 0;background:rgba(255,255,255,.94)}
+
+@media(max-width:760px){
+  /* Product/auth/checkout sheets fill the space under the header */
+  .modal{padding:0;place-items:end stretch}
+  .modal-card,.modal-card.wide-card{width:100vw;
+    max-height:calc(100dvh - var(--chrome-h));
+    border-radius:26px 26px 0 0}
+  .modal-close{top:.7rem;right:auto;margin:-.35rem -.1rem -44px 0}
+  .drawer{width:100vw}
+  .menu-drawer{width:min(340px,88vw)}
+}
+@media(max-width:760px){
+  .filter-panel{max-height:calc(100dvh - var(--chrome-h))}
+}

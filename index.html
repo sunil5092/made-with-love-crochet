@@ -32,8 +32,8 @@ var pl=document.createElement('link');pl.rel='preload';pl.as='image';pl.href=u;p
 </head>
 <body>
 <div class="yarn-progress" id="yarnProgress" aria-hidden="true"></div>
-<div class="topbar"><div class="topbar-track"><span>Handmade to order with love · Free shipping on orders over <strong id="topFree">₹999</strong> · Custom orders welcome on Instagram ·&nbsp;</span><span aria-hidden="true">Handmade to order with love · Free shipping on orders over ₹999 · Custom orders welcome on Instagram ·&nbsp;</span></div></div>
 <header class="site-header">
+  <div class="topbar"><div class="topbar-track"><span>Handmade to order with love · Free shipping on orders over <strong id="topFree">₹999</strong> · Custom orders welcome on Instagram ·&nbsp;</span><span aria-hidden="true">Handmade to order with love · Free shipping on orders over ₹999 · Custom orders welcome on Instagram ·&nbsp;</span></div></div>
   <nav class="nav" aria-label="Main">
     <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menuDrawer">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
@@ -45,13 +45,6 @@ var pl=document.createElement('link');pl.rel='preload';pl.as='image';pl.href=u;p
       <a href="#shop">Shop</a><a href="#categories">Categories</a><a href="#track">Track order</a><a href="#story">Our story</a>
     </div>
     <div class="nav-actions">
-      <a class="icon-btn" href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener" aria-label="Instagram @made_withlove_crochet" title="@made_withlove_crochet">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="17.2" cy="6.8" r="0.9" fill="currentColor" stroke="none"/></svg>
-      </a>
-      <button class="icon-btn" id="wishlistBtn" aria-label="Wishlist" title="Wishlist">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20.5C7 16.5 3.5 13.2 3.5 9.6 3.5 6.9 5.6 5 8 5c1.7 0 3.2.9 4 2.2C12.8 5.9 14.3 5 16 5c2.4 0 4.5 1.9 4.5 4.6 0 3.6-3.5 6.9-8.5 10.9Z"/></svg>
-        <span class="count" id="wishCount" hidden>0</span>
-      </button>
       <button class="icon-btn" id="accountBtn" aria-label="My account" title="My account">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 20c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8"/></svg>
       </button>
@@ -169,7 +162,7 @@ var pl=document.createElement('link');pl.rel='preload';pl.as='image';pl.href=u;p
   <button type="button" data-mnav="account" aria-label="My account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 20c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8"/></svg>Account</button>
 </nav>
 <div class="scrim" id="scrim" hidden></div>
-<aside class="menu-drawer" id="menuDrawer" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true" inert>
+<aside class="menu-drawer" id="menuDrawer" role="dialog" aria-modal="false" aria-label="Menu" aria-hidden="true" inert>
   <div class="menu-head">
     <img class="brand-logo" src="logo.webp" alt="Made With Love Crochet logo" width="256" height="256">
     <div class="menu-brand"><strong>Made With <em>Love</em> Crochet</strong>
@@ -199,16 +192,16 @@ var pl=document.createElement('link');pl.rel='preload';pl.as='image';pl.href=u;p
   <button class="btn primary wide" id="checkoutBtn">Checkout — UPI / card</button>
   <p class="fine center">Secure payment by Razorpay. No COD.</p>
 </aside>
-<div class="modal" id="productModal" hidden role="dialog" aria-modal="true" aria-label="Product details">
+<div class="modal" id="productModal" hidden role="dialog" aria-modal="false" aria-label="Product details">
   <div class="modal-card wide-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="productDetail"></div></div>
 </div>
-<div class="modal" id="authModal" hidden role="dialog" aria-modal="true" aria-label="Account">
+<div class="modal" id="authModal" hidden role="dialog" aria-modal="false" aria-label="Account">
   <div class="modal-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="authBody"></div></div>
 </div>
-<div class="modal" id="checkoutModal" hidden role="dialog" aria-modal="true" aria-label="Checkout">
+<div class="modal" id="checkoutModal" hidden role="dialog" aria-modal="false" aria-label="Checkout">
   <div class="modal-card wide-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="checkoutBody"></div></div>
 </div>
-<div class="modal" id="adminModal" hidden role="dialog" aria-modal="true" aria-label="Product editor">
+<div class="modal" id="adminModal" hidden role="dialog" aria-modal="false" aria-label="Product editor">
   <div class="modal-card wide-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="adminEditorBody"></div></div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

@@ -83,15 +83,34 @@ function renderCounts() {
   const count = cartTotals().count;
   $('#cartCount').textContent = count;
   const m = $('#mobileCartCount'); if (m) { m.textContent = count; m.hidden = !count; }
-  const wish = $('#wishCount'); wish.textContent = state.wishlist.length; wish.hidden = !state.wishlist.length;
 }
 
-function openLayer(el) { el.hidden = false; $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; document.body.classList.add('layer-open'); }
+/* Sticky chrome = ticker + header nav + search (all inside .site-header).
+   Sheets/drawers/scrim start below it via --chrome-h, so the menu icon,
+   logo, account, bag and search stay visible and clickable above a sheet. */
+function syncChromeHeight() {
+  const header = $('.site-header');
+  if (header) document.documentElement.style.setProperty('--chrome-h', `${header.offsetHeight}px`);
+}
+syncChromeHeight();
+window.addEventListener('resize', syncChromeHeight);
+window.addEventListener('orientationchange', syncChromeHeight);
+if ('ResizeObserver' in window) new ResizeObserver(syncChromeHeight).observe($('.site-header'));
+document.fonts?.ready.then(syncChromeHeight).catch(() => {});
+
+const LAYER_SELECTORS = ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal'];
+function openLayer(el) {
+  syncChromeHeight();
+  closeMenu({ returnFocus: false });
+  LAYER_SELECTORS.forEach((sel) => { const layer = $(sel); if (layer && layer !== el) layer.hidden = true; });
+  el.hidden = false; $('#scrim').hidden = false;
+  document.body.style.overflow = 'hidden'; document.body.classList.add('layer-open');
+}
 function closeLayers() {
   clearInterval(window.__mwlGalleryTimer);
   closeFilterPanel({ returnFocus: false });
   closeMenu();
-  ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal'].forEach((s) => { $(s).hidden = true; });
+  LAYER_SELECTORS.forEach((s) => { $(s).hidden = true; });
   $('#scrim').hidden = true; document.body.style.overflow = ''; document.body.classList.remove('layer-open');
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeLayers(); });
@@ -1840,6 +1859,9 @@ function renderMenuCats() {
   }));
 }
 function openMenu() {
+  if (menuWasOpen) { closeLayers(); return; }
+  closeLayers(); /* product/other sheet closes, menu layers in its place */
+  syncChromeHeight();
   renderMenuCats();
   const wish = $('#menuWishCount'); wish.textContent = state.wishlist.length; wish.hidden = !state.wishlist.length;
   $('#menuAccountLabel').textContent = state.user ? `My account · ${state.user.name.split(' ')[0]}` : 'Sign in / My account';
@@ -1859,6 +1881,7 @@ function closeMenu({ returnFocus = true } = {}) {
   if (returnFocus) menuBtn.focus();
 }
 menuBtn.addEventListener('click', openMenu);
+$$('.site-header a[href^="#"]').forEach((a) => a.addEventListener('click', () => closeLayers()));
 $('#menuClose').addEventListener('click', () => closeLayers());
 $$('#menuDrawer [data-menu-close]').forEach((a) => a.addEventListener('click', () => closeMenu({ returnFocus: false })));
 $('#menuCatsToggle').addEventListener('click', () => {
@@ -1899,11 +1922,6 @@ menuDrawer.addEventListener('touchend', (e) => {
 $('#cartBtn').addEventListener('click', () => { renderCart(); openLayer($('#cartDrawer')); });
 $('#checkoutBtn').addEventListener('click', openCheckout);
 $('#accountBtn').addEventListener('click', () => { renderAuth(); openLayer($('#authModal')); });
-$('#wishlistBtn').addEventListener('click', () => {
-  state.wishlistOnly = !state.wishlistOnly; renderProducts();
-  document.querySelector('#shop').scrollIntoView({ behavior: 'smooth' });
-  toast(state.wishlistOnly ? 'Showing your wishlist' : 'Showing all pieces');
-});
 $('#ownerLink').addEventListener('click', showAdmin);
 /* Mobile bottom nav */
 (function mobileNav() {
@@ -1930,6 +1948,7 @@ $('#ownerLink').addEventListener('click', showAdmin);
   if (!input) return;
   const scrollToShop = () => document.querySelector('#shop')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   input.addEventListener('input', (e) => {
+    if (e.target.value.trim() && document.body.classList.contains('layer-open')) closeLayers();
     const wasEmpty = !state.query;
     state.query = e.target.value.trim();
     renderProducts();
@@ -1937,7 +1956,7 @@ $('#ownerLink').addEventListener('click', showAdmin);
     // Clearing just restores the full list in place — no scroll jump.
     if (wasEmpty && state.query) scrollToShop();
   });
-  form?.addEventListener('submit', (e) => { e.preventDefault(); scrollToShop(); input.blur(); });
+  form?.addEventListener('submit', (e) => { e.preventDefault(); closeLayers(); scrollToShop(); input.blur(); });
 })();
 $('#sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; renderProducts(); });
 initFilters();
