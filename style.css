@@ -995,3 +995,5 @@ footer .fine{color:rgba(253,240,226,.72)}
 .hero-art .hero-shape figcaption{bottom:-.4rem;font-size:.78rem}
 .hero-art .hero-featured-badge{left:50%!important;transform:translateX(-50%);top:.2rem;white-space:nowrap}
 @media(max-width:760px){.hero-art{max-width:420px;padding-bottom:1.2rem}.hero-art .hero-shape figcaption{font-size:.64rem;padding:.2rem .45rem;bottom:-.55rem}.hero-art .hero-featured-badge{font-size:.56rem;top:0}}
+/* Scroll reveal loads ahead of viewport — no empty space while scrolling */
+.reveal{transform:translateY(14px);transition:opacity .45s ease var(--d,0ms),transform .45s cubic-bezier(.2,.7,.2,1) var(--d,0ms)}
