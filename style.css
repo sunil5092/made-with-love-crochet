@@ -1442,3 +1442,18 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(150,82,78,.55);ou
   .chip{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){.marquee-track{animation:none}}
+
+/* Header name fit + hero side padding */
+@media(max-width:760px){
+  .nav{gap:.45rem;padding-inline:.8rem}
+  .logo{gap:.45rem;min-width:0;flex:1 1 auto}
+  .logo>span{font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .logo small{display:none!important}
+  .nav-actions{gap:.4rem;flex:0 0 auto}
+  .nav-actions .icon-btn{width:40px;height:40px}
+  .menu-btn{width:40px;height:40px;flex:0 0 40px}
+  .hero{padding-inline:1.25rem!important}
+  .hero-copy{padding-inline:.25rem}
+  section.section,.section{padding-inline:1.25rem}
+}
+@media(max-width:420px){.logo>span{font-size:.84rem}img.brand-logo{width:36px!important;height:36px!important;max-width:36px!important}}
