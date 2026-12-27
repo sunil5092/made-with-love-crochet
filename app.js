@@ -168,22 +168,27 @@ function renderProducts() {
   $('#productGrid').innerHTML = items.map((p, pi) => {
     const discount = p.compare_at_paise && p.compare_at_paise > p.price_paise
       ? Math.round((1 - p.price_paise / p.compare_at_paise) * 100) : 0;
-    return `<article class="product-card reveal" style="--d:${Math.min(pi, 9) * 60}ms">
-      <div class="product-media-wrap" style="position:relative">
-        <button class="product-media" data-view="${p.id}" aria-label="View ${esc(p.name)}" style="width:100%">
+    const soldOut = p.stock <= 0;
+    return `<article class="product-card${soldOut ? ' sold-out' : ''}">
+      <div class="product-media-wrap">
+        <button class="product-media" data-view="${p.id}" aria-label="View ${esc(p.name)}">
           <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
-          ${discount ? `<span class="badge">${discount}% off</span>` : ''}
+          ${p.images[1] ? `<img class="media-swap" src="${esc(p.images[1].url)}" alt="" aria-hidden="true" loading="lazy">` : ''}
+          <span class="card-badges">
+            ${discount ? `<span class="badge">${discount}% off</span>` : ''}
+            ${p.featured ? '<span class="badge featured-badge">★ Featured</span>' : ''}
+          </span>
           ${p.images.length > 1 ? `<span class="photo-count">${p.images.length} photos</span>` : ''}
         </button>
-        <button class="wish ${state.wishlist.includes(p.id) ? 'active' : ''}" data-wish="${p.id}" aria-label="Toggle wishlist for ${esc(p.name)}">${heartSvg}</button>
+        <button class="wish ${state.wishlist.includes(p.id) ? 'active' : ''}" data-wish="${p.id}" aria-pressed="${state.wishlist.includes(p.id)}" aria-label="Toggle wishlist for ${esc(p.name)}">${heartSvg}</button>
+        <button class="add-round" data-add="${p.id}" ${soldOut ? 'disabled' : ''} aria-label="${soldOut ? `Sold out: ${esc(p.name)}` : `Add ${esc(p.name)} to bag`}" title="${soldOut ? 'Sold out' : 'Add to bag'}"><span aria-hidden="true">${soldOut ? '×' : '＋'}</span></button>
       </div>
       <div class="product-body">
         <span class="product-cat">${esc(p.category)}</span>
-        <span class="product-name">${esc(p.name)}</span>
+        <button class="product-name" data-view="${p.id}">${esc(p.name)}</button>
         <span class="price-row"><span class="price">${money(p.price_paise)}</span>
-        ${p.compare_at_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</span>
-        <span class="stock-note">${p.stock > 0 ? (p.stock <= 5 ? `Only ${p.stock} ready` : 'Made to order') : 'Sold out'}</span>
-        <button class="add-btn" data-add="${p.id}" ${p.stock <= 0 ? 'disabled' : ''}>${p.stock > 0 ? 'Add to bag' : 'Sold out'}</button>
+        ${p.compare_at_paise && p.compare_at_paise > p.price_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</span>
+        <span class="stock-note${soldOut ? ' out' : (p.stock <= 5 ? ' low' : '')}">${soldOut ? 'Sold out' : (p.stock <= 5 ? `Only ${p.stock} ready` : 'Made to order')}</span>
       </div></article>`;
   }).join('');
   observeReveals();
