@@ -2138,3 +2138,16 @@ footer em,.footer .love-word{color:#8f1d47!important}
 @media(max-width:760px){
   .filter-panel{max-height:calc(100dvh - var(--chrome-h))}
 }
+
+/* ===== Background scroll lock (iOS Safari) =====
+   app.js pins body position:fixed at top:-scrollY while any layer
+   (product/cart/auth/checkout/menu/filter) is open. A sticky header
+   would be carried off-screen by the fixed body, so pin it fixed at
+   the top instead and pad the body by the chrome height it vacates,
+   keeping the header visible and the background exactly in place. */
+body.scroll-locked{padding-top:var(--chrome-h)}
+body.scroll-locked .site-header{position:fixed;top:0;left:0;right:0;width:100%;z-index:80}
+/* Sheets scroll themselves; never chain the gesture to the background */
+.modal-card,.drawer,.menu-links,.filter-body,.addr-list{
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.scrim,.filter-backdrop,.modal{overscroll-behavior:contain;touch-action:none}

@@ -98,20 +98,75 @@ window.addEventListener('orientationchange', syncChromeHeight);
 if ('ResizeObserver' in window) new ResizeObserver(syncChromeHeight).observe($('.site-header'));
 document.fonts?.ready.then(syncChromeHeight).catch(() => {});
 
+/* Robust background scroll lock (iOS Safari ignores body overflow:hidden).
+   Owner-tracked so layer->layer swaps (menu->account, cart->checkout,
+   product->menu) never unlock/restore mid-transition: the page is pinned
+   with body position:fixed at top:-scrollY on first lock and the exact
+   scroll position is restored only when the last owner releases.
+   While locked, CSS pins .site-header fixed (a sticky header would be
+   carried off-screen by the fixed body) and pads the body by --chrome-h
+   so the background does not jump. */
+const scrollLockOwners = new Set();
+let scrollLockY = null;
+function lockScroll(owner) {
+  scrollLockOwners.add(owner);
+  if (scrollLockY !== null) return;
+  syncChromeHeight();
+  scrollLockY = window.scrollY || document.documentElement.scrollTop || 0;
+  const body = document.body;
+  body.style.position = 'fixed';
+  body.style.top = `-${scrollLockY}px`;
+  body.style.left = '0';
+  body.style.right = '0';
+  body.style.width = '100%';
+  body.style.overflow = 'hidden';
+  body.classList.add('scroll-locked');
+}
+function unlockScroll(owner) {
+  scrollLockOwners.delete(owner);
+  if (scrollLockOwners.size || scrollLockY === null) return;
+  const y = scrollLockY;
+  scrollLockY = null;
+  const body = document.body;
+  body.style.position = '';
+  body.style.top = '';
+  body.style.left = '';
+  body.style.right = '';
+  body.style.width = '';
+  body.style.overflow = '';
+  body.classList.remove('scroll-locked');
+  window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+}
+function unlockAllScroll() {
+  scrollLockOwners.clear();
+  unlockScroll('__all__');
+}
+/* iOS: stop touch drags on the scrim/backdrop and any non-scrollable area
+   from chaining to the background (pull-to-refresh / rubber-banding).
+   Drags inside a sheet's own scroll container are left alone. */
+const SCROLLABLE_SELECTOR = '.modal-card, .drawer, .menu-links, .filter-body, .addr-list';
+document.addEventListener('touchmove', (e) => {
+  if (scrollLockY === null) return;
+  if (e.target.closest && e.target.closest(SCROLLABLE_SELECTOR)) return;
+  e.preventDefault();
+}, { passive: false });
+
 const LAYER_SELECTORS = ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal'];
 function openLayer(el) {
   syncChromeHeight();
+  lockScroll('layer'); /* before closeMenu so a menu->layer swap stays locked */
   closeMenu({ returnFocus: false });
   LAYER_SELECTORS.forEach((sel) => { const layer = $(sel); if (layer && layer !== el) layer.hidden = true; });
   el.hidden = false; $('#scrim').hidden = false;
-  document.body.style.overflow = 'hidden'; document.body.classList.add('layer-open');
+  document.body.classList.add('layer-open');
 }
 function closeLayers() {
   clearInterval(window.__mwlGalleryTimer);
   closeFilterPanel({ returnFocus: false });
   closeMenu();
   LAYER_SELECTORS.forEach((s) => { $(s).hidden = true; });
-  $('#scrim').hidden = true; document.body.style.overflow = ''; document.body.classList.remove('layer-open');
+  $('#scrim').hidden = true; document.body.classList.remove('layer-open');
+  unlockAllScroll();
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeLayers(); });
 $('#scrim').addEventListener('click', closeLayers);
@@ -428,6 +483,7 @@ function openFilterPanel() {
     panel.classList.add('open'); backdrop.classList.add('open');
   }));
   document.body.classList.add('filter-open');
+  lockScroll('filter');
   $('#filterBtn').setAttribute('aria-expanded', 'true');
   $('#filterClose').focus();
 }
@@ -436,6 +492,7 @@ function closeFilterPanel({ returnFocus = true } = {}) {
   panel.classList.remove('open');
   $('#filterBackdrop')?.classList.remove('open');
   document.body.classList.remove('filter-open');
+  unlockScroll('filter');
   $('#filterBtn')?.setAttribute('aria-expanded', 'false');
   clearTimeout(filterCloseTimer);
   filterCloseTimer = setTimeout(() => { panel.hidden = true; $('#filterBackdrop').hidden = true; }, reducedMotion ? 0 : 320);
@@ -1867,7 +1924,8 @@ function openMenu() {
   $('#menuAccountLabel').textContent = state.user ? `My account · ${state.user.name.split(' ')[0]}` : 'Sign in / My account';
   menuDrawer.inert = false; menuDrawer.removeAttribute('aria-hidden');
   menuDrawer.classList.add('open'); menuWasOpen = true;
-  $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; document.body.classList.add('layer-open');
+  $('#scrim').hidden = false; document.body.classList.add('layer-open');
+  lockScroll('menu');
   menuBtn.setAttribute('aria-expanded', 'true');
   $('#menuClose').focus();
 }
@@ -1877,7 +1935,11 @@ function closeMenu({ returnFocus = true } = {}) {
   menuDrawer.classList.remove('open');
   menuDrawer.setAttribute('aria-hidden', 'true'); menuDrawer.inert = true;
   menuBtn.setAttribute('aria-expanded', 'false');
-  $('#scrim').hidden = true; document.body.style.overflow = ''; document.body.classList.remove('layer-open');
+  /* Only clear scrim/layer-open if no sheet is taking the menu's place. */
+  if (!scrollLockOwners.has('layer')) {
+    $('#scrim').hidden = true; document.body.classList.remove('layer-open');
+  }
+  unlockScroll('menu');
   if (returnFocus) menuBtn.focus();
 }
 menuBtn.addEventListener('click', openMenu);
