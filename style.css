@@ -2485,3 +2485,4 @@ body.product-open .header-search,body.menu-open .header-search{
 @media(prefers-reduced-motion:reduce){
   #productModal .modal-close{transition:none!important}
 }
+.hero-brand-script{color:#b92c5b!important;text-shadow:2px 2px 0 #ffb59e,4px 4px 0 rgba(255,181,158,.45);margin:1rem auto .2rem}
