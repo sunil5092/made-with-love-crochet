@@ -2537,3 +2537,21 @@ footer.site-footer{display:block!important;text-align:left}
   .about-photo-preview{flex-basis:92px;width:92px}
 }
 #productModal .modal-close{position:fixed!important;top:calc(var(--nav-h) + 12px)!important;right:12px!important;left:auto!important;margin:0!important;z-index:90!important}
+
+/* ===== Menu categories design B: compact 3-column icon tiles =====
+   Small clean tiles (icon + label, no photos/counts) so All pieces +
+   every category fits in the drawer without scrolling. */
+.menu-cats{gap:.45rem;margin:.3rem .15rem .6rem}
+.menu-cat-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;
+  min-width:0;min-height:66px;padding:.45rem .25rem;border:1.5px solid #f6c3d2;border-radius:14px;
+  background:#fff;cursor:pointer;text-align:center;font:inherit;
+  transition:transform .22s cubic-bezier(.22,.9,.28,1),border-color .22s,background .22s,box-shadow .22s}
+.menu-cat-tile:active{transform:scale(.96)}
+.menu-cat-tile.active{border-color:#e75480;background:#ffe0ea;box-shadow:0 6px 16px rgba(231,84,128,.24)}
+.menu-cat-tile-ico{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;
+  background:linear-gradient(150deg,#ffe0ea,#ffd0dc);color:#d63d6e}
+.menu-cat-tile.active .menu-cat-tile-ico{background:#fff;color:#b92c5b}
+.menu-cat-tile-ico svg{width:20px;height:20px;display:block}
+.menu-cat-tile-name{font-size:.68rem;font-weight:700;line-height:1.15;color:#3d2430;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.menu-cat-tile{transition:none}}

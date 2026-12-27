@@ -2153,19 +2153,30 @@ function renderAdminSettings(data) {
 const menuDrawer = $('#menuDrawer');
 const menuBtn = $('#menuBtn');
 let menuWasOpen = false;
+function menuCategoryIcon(cat) {
+  const name = cat.toLowerCase();
+  const paths = [
+    [/all/, '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'],
+    [/amigurumi|plush|teddy|toy|doll|bunny|bear/, '<circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="12" cy="13" r="6.5"/><circle cx="9.8" cy="12.2" r=".7" fill="currentColor" stroke="none"/><circle cx="14.2" cy="12.2" r=".7" fill="currentColor" stroke="none"/><path d="M10.2 15.2c.5.5 3.1.5 3.6 0"/>'],
+    [/bag|tote|purse|pouch/, '<path d="M5.5 8.5h13l-1.1 11a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8l-1.1-11Z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/>'],
+    [/flower|bouquet|rose|sunflower|lavender|plant/, '<circle cx="12" cy="9" r="2.2"/><path d="M12 6.8c-1.8-2.2-.6-4.3 0-4.3s1.8 2.1 0 4.3ZM14.2 9c2.2-1.8 4.3-.6 4.3 0s-2.1 1.8-4.3 0ZM12 11.2c1.8 2.2.6 4.3 0 4.3s-1.8-2.1 0-4.3ZM9.8 9c-2.2 1.8-4.3.6-4.3 0s2.1-1.8 4.3 0ZM12 15.5V21M12 18c-2.2.2-3.6-.8-4-2.5 1.8-.3 3.4.6 4 2.5Z"/>'],
+    [/wear|cardigan|sweater|dress|cloth|hat|top/, '<path d="M8.5 4.5 4 8l2.5 3L8 9.8V20h8V9.8l1.5 1.2L20 8l-4.5-3.5a4.2 4.2 0 0 1-7 0Z"/>'],
+    [/baby|kid|bootie|blanket/, '<path d="M9 4h6l1 4.5 2.5 1.5-1.5 3L15.5 12v8h-7v-8L7 13 5.5 10 8 8.5 9 4Z"/><path d="M10 17h4"/>'],
+    [/home|decor|wall|coaster|living/, '<path d="m4 11 8-7 8 7"/><path d="M6.5 9.5V20h11V9.5"/><path d="M12 17.5s-2.6-1.9-2.6-3.9a1.5 1.5 0 0 1 2.6-1 1.5 1.5 0 0 1 2.6 1c0 2-2.6 3.9-2.6 3.9Z"/>'],
+    [/accessor|scrunchie|hair|jewel|keychain|bow/, '<path d="M12 12 5.5 7.5A2.8 2.8 0 1 0 5.5 16.5L12 12ZM12 12l6.5-4.5a2.8 2.8 0 1 1 0 9L12 12Z"/><circle cx="12" cy="12" r="1.8"/>'],
+  ];
+  const found = paths.find(([re]) => re.test(name));
+  const body = found ? found[1] : '<path d="M12 20s-6-4.3-6-9a3.4 3.4 0 0 1 6-2.2A3.4 3.4 0 0 1 18 11c0 4.7-6 9-6 9Z"/>';
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
 function renderMenuCats() {
   const count = (cat) => cat === 'All' ? state.products.length : state.products.filter((p) => p.category === cat).length;
-  const photo = (cat) => {
-    const prod = cat === 'All' ? (state.products.find((p) => p.featured) || state.products[0]) : state.products.find((p) => p.category === cat);
-    return prod?.images?.[0]?.url || '';
-  };
-  const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20s-6-4.3-6-9a3.4 3.4 0 0 1 6-2.2A3.4 3.4 0 0 1 18 11c0 4.7-6 9-6 9Z"/></svg>';
   $('#menuCats').innerHTML = ['All', ...CATEGORIES].map((cat) => {
-    const img = photo(cat);
-    return `<button class="menu-cat-arch${state.category === cat && !state.wishlistOnly ? ' active' : ''}" type="button" data-menu-cat="${esc(cat)}" aria-pressed="${state.category === cat && !state.wishlistOnly}" aria-label="${esc(cat === 'All' ? 'All pieces' : cat)}, ${count(cat)} pieces">
-      <span class="menu-cat-arch-img">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : icon}</span>
-      <span class="menu-cat-arch-name">${esc(cat === 'All' ? 'All pieces' : cat)}</span>
-      <small>${count(cat)} ${count(cat) === 1 ? 'piece' : 'pieces'}</small></button>`;
+    const label = cat === 'All' ? 'All pieces' : cat;
+    const active = state.category === cat && !state.wishlistOnly;
+    return `<button class="menu-cat-tile${active ? ' active' : ''}" type="button" data-menu-cat="${esc(cat)}" aria-pressed="${active}" aria-label="${esc(label)}, ${count(cat)} pieces">
+      <span class="menu-cat-tile-ico">${menuCategoryIcon(cat)}</span>
+      <span class="menu-cat-tile-name">${esc(label)}</span></button>`;
   }).join('');
   $$('#menuCats [data-menu-cat]').forEach((btn) => btn.addEventListener('click', () => {
     setCategory(btn.dataset.menuCat);
