@@ -382,3 +382,21 @@ button.stat-card:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
   .admin-head .btn{width:100%}
   .editor-actions .btn{flex:1}
 }
+
+/* Checkout address assist (India PIN + suggestions) */
+.addr-wrap{position:relative;display:block}
+.addr-wrap input{width:100%}
+.form-grid input:not([type]),.form-grid input[type="tel"]{border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.95);padding:.72rem .9rem;color:var(--ink);width:100%}
+.form-grid select{width:100%}
+.form-grid input.invalid,.form-grid select.invalid{border-color:#c0392b;box-shadow:0 0 0 3px rgba(192,57,43,.14)}
+.field-msg{font-size:.78rem;font-weight:700;color:var(--dim);min-height:0}
+.field-msg:empty{display:none}
+.field-msg.ok{color:#2e6b34}.field-msg.warn{color:#9a6a00}.field-msg.error{color:#c0392b}
+.addr-attr{font-size:.7rem;font-weight:600;color:var(--dim)}
+.addr-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;margin:0;padding:.3rem;list-style:none;
+  background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 36px rgba(143,61,80,.2);
+  max-height:240px;overflow:auto}
+.addr-list li{display:grid;gap:.1rem;padding:.55rem .7rem;border-radius:10px;cursor:pointer;font-size:.9rem;font-weight:700;color:var(--ink)}
+.addr-list li small{font-size:.76rem;color:var(--dim);font-weight:700}
+.addr-list li:hover,.addr-list li.active{background:linear-gradient(90deg,#ffe3ec,#ffe9dd)}
+@media (prefers-reduced-motion:reduce){.addr-list li{transition:none}}

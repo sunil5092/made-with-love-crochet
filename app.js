@@ -316,6 +316,218 @@ function orderCard(order) {
   </div>`;
 }
 
+
+/* ---- India address assist: PIN auto-fill + address suggestions (free, no key) ---- */
+const IN_STATES = ['Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Goa','Gujarat','Haryana','Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Andaman and Nicobar Islands','Chandigarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Jammu and Kashmir','Ladakh','Lakshadweep','Puducherry'];
+const STATE_ALIASES = { orissa: 'Odisha', pondicherry: 'Puducherry', uttaranchal: 'Uttarakhand', 'jammu & kashmir': 'Jammu and Kashmir', 'nct of delhi': 'Delhi', 'new delhi': 'Delhi', 'dadra & nagar haveli': 'Dadra and Nagar Haveli and Daman and Diu', 'daman & diu': 'Dadra and Nagar Haveli and Daman and Diu', 'andaman & nicobar islands': 'Andaman and Nicobar Islands' };
+function matchStateName(v) {
+  const s = String(v || '').trim().toLowerCase();
+  if (!s) return '';
+  return IN_STATES.find((x) => x.toLowerCase() === s) || STATE_ALIASES[s] || '';
+}
+function normalizePhoneIN(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  const ok = /^[6-9]\d{9}$/.test(d);
+  return { ok, digits: d, normalized: ok ? '+91' + d : '' };
+}
+function parsePostalPin(json) {
+  const row = Array.isArray(json) ? json[0] : null;
+  const offices = row && Array.isArray(row.PostOffice) ? row.PostOffice.filter(Boolean) : [];
+  if (!row || row.Status !== 'Success' || !offices.length) return { ok: false, offices: [] };
+  const clean = offices.map((o) => ({
+    name: String(o.Name || '').trim(),
+    district: String(o.District || '').trim(),
+    state: matchStateName(o.State) || String(o.State || '').trim(),
+  })).filter((o) => o.name || o.district);
+  if (!clean.length) return { ok: false, offices: [] };
+  return { ok: true, offices: clean, city: clean[0].district, state: clean[0].state };
+}
+function parseNominatim(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((r) => {
+    const a = r.address || {};
+    const city = a.city || a.town || a.village || a.county || a.state_district || '';
+    const locality = [a.house_number, a.road, a.suburb || a.neighbourhood || a.quarter, a.city_district].filter(Boolean).join(', ');
+    return {
+      label: String(r.display_name || '').trim(),
+      address: locality || String(r.display_name || '').split(',').slice(0, 3).join(',').trim(),
+      city: String(city || '').trim(),
+      state: matchStateName(a.state),
+      pincode: /^\d{6}$/.test(String(a.postcode || '').trim()) ? String(a.postcode).trim() : '',
+    };
+  }).filter((s) => s.label);
+}
+const pinCache = new Map();
+const addrCache = new Map();
+function debounce(fn, ms) { let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); }; }
+async function fetchJsonTimeout(url, ms = 6000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally { clearTimeout(timer); }
+}
+function initAddressAssist(form) {
+  if (!form) return;
+  const f = (n) => form.elements[n];
+  const phone = f('phone'), pin = f('pincode'), addr = f('address_line'), city = f('city'), stateSel = f('state');
+  const pinList = $('#pinLocalities', form), addrList = $('#addrSuggestions', form), cityHints = $('#cityHints', form);
+  const msg = (name, text, kind) => {
+    const el = form.querySelector(`[data-msg-for="${name}"]`);
+    if (el) { el.textContent = text || ''; el.className = 'field-msg' + (kind ? ' ' + kind : ''); }
+  };
+  const setInvalid = (input, bad) => { input.classList.toggle('invalid', !!bad); input.setAttribute('aria-invalid', bad ? 'true' : 'false'); };
+
+  /* Generic dropdown (listbox) for PIN localities + address suggestions */
+  function makeDropdown(input, list, onPick) {
+    let items = [], active = -1;
+    const hide = () => { list.hidden = true; list.innerHTML = ''; items = []; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+    const highlight = () => [...list.children].forEach((li, i) => {
+      li.classList.toggle('active', i === active);
+      li.setAttribute('aria-selected', i === active ? 'true' : 'false');
+      if (i === active) input.setAttribute('aria-activedescendant', li.id);
+    });
+    const show = (next) => {
+      items = next; active = -1;
+      if (!items.length) return hide();
+      list.innerHTML = items.map((it, i) =>
+        `<li id="${list.id}-opt-${i}" role="option" aria-selected="false" data-i="${i}"><span>${esc(it.title)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</li>`).join('');
+      list.hidden = false; input.setAttribute('aria-expanded', 'true');
+    };
+    list.addEventListener('mousedown', (e) => {
+      const li = e.target.closest('li[data-i]'); if (!li) return;
+      e.preventDefault(); const item = items[Number(li.dataset.i)]; hide(); if (item) onPick(item.value);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (list.hidden || !items.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        active = e.key === 'ArrowDown' ? Math.min(active + 1, items.length - 1) : Math.max(active - 1, 0);
+        highlight();
+      } else if (e.key === 'Enter' && active >= 0) {
+        e.preventDefault(); const item = items[active]; hide(); onPick(item.value);
+      } else if (e.key === 'Escape') { e.stopPropagation(); hide(); }
+    });
+    input.addEventListener('blur', () => setTimeout(hide, 150));
+    return { show, hide };
+  }
+
+  const fillCityState = (cityVal, stateVal) => {
+    if (cityVal && (!city.value.trim() || city.dataset.auto === '1')) { city.value = cityVal; city.dataset.auto = '1'; setInvalid(city, false); msg('city', ''); }
+    const st = matchStateName(stateVal);
+    if (st) { stateSel.value = st; setInvalid(stateSel, false); msg('state', ''); }
+  };
+  city.addEventListener('input', () => { city.dataset.auto = ''; setInvalid(city, false); msg('city', ''); });
+
+  const pinDrop = makeDropdown(pin, pinList, (office) => {
+    fillCityState(office.district, office.state);
+    if (office.name && !addr.value.toLowerCase().includes(office.name.toLowerCase())) {
+      addr.value = addr.value.trim() ? `${addr.value.trim()}, ${office.name}` : office.name;
+      setInvalid(addr, false); msg('address_line', '');
+    }
+    msg('pincode', `✓ ${office.name}, ${office.district}, ${office.state}`, 'ok');
+  });
+
+  const lookupPin = debounce(async (code) => {
+    if (pin.value !== code) return;
+    msg('pincode', 'Checking PIN…', '');
+    try {
+      let data = pinCache.get(code);
+      if (!data) { data = parsePostalPin(await fetchJsonTimeout(`https://api.postalpincode.in/pincode/${code}`)); pinCache.set(code, data); }
+      if (pin.value !== code) return;
+      if (!data.ok) { pinDrop.hide(); msg('pincode', 'PIN not found — check the digits, or fill city/state manually.', 'warn'); return; }
+      setInvalid(pin, false);
+      fillCityState(data.city, data.state);
+      const areas = [...new Map(data.offices.map((o) => [o.name.toLowerCase(), o])).values()];
+      if (cityHints) cityHints.innerHTML = [...new Set([data.city, ...areas.map((o) => o.name)])].filter(Boolean)
+        .map((c) => `<option value="${esc(c)}">`).join('');
+      msg('pincode', `✓ ${areas[0].name}, ${data.city}, ${data.state}${areas.length > 1 ? ' — pick your area below' : ''}`, 'ok');
+      if (areas.length > 1) pinDrop.show(areas.slice(0, 8).map((o) => ({ title: o.name, sub: `${o.district}, ${o.state}`, value: o })));
+      else pinDrop.hide();
+    } catch {
+      if (pin.value === code) { pinDrop.hide(); msg('pincode', 'Could not check PIN right now — fill city/state manually.', 'warn'); }
+    }
+  }, 350);
+
+  pin.addEventListener('input', () => {
+    pin.value = pin.value.replace(/\D/g, '').slice(0, 6);
+    setInvalid(pin, false);
+    if (pin.value.length === 6) lookupPin(pin.value);
+    else { pinDrop.hide(); msg('pincode', pin.value.length ? 'PIN codes are 6 digits.' : '', ''); }
+  });
+
+  let suppressAddrSearch = false;
+  const addrDrop = makeDropdown(addr, addrList, (s) => {
+    suppressAddrSearch = true;
+    addr.value = s.address || addr.value;
+    setInvalid(addr, false); msg('address_line', '');
+    if (s.city) { city.value = s.city; city.dataset.auto = '1'; setInvalid(city, false); msg('city', ''); }
+    fillCityState('', s.state);
+    if (s.pincode && pin.value !== s.pincode) { pin.value = s.pincode; lookupPin(s.pincode); }
+    addr.focus();
+  });
+  const searchAddr = debounce(async (q) => {
+    try {
+      let items = addrCache.get(q.toLowerCase());
+      if (!items) {
+        const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&limit=5&q=' + encodeURIComponent(q);
+        items = parseNominatim(await fetchJsonTimeout(url));
+        addrCache.set(q.toLowerCase(), items);
+      }
+      if (addr.value.trim() !== q) return;
+      addrDrop.show(items.map((s) => ({
+        title: s.label.split(',').slice(0, 3).join(','),
+        sub: [s.city, s.state, s.pincode].filter(Boolean).join(' · '),
+        value: s,
+      })));
+    } catch { addrDrop.hide(); } // offline / rate-limited: manual entry always works
+  }, 450);
+  addr.addEventListener('input', () => {
+    setInvalid(addr, false); msg('address_line', '');
+    if (suppressAddrSearch) { suppressAddrSearch = false; return; }
+    const q = addr.value.trim();
+    if (q.length >= 4) searchAddr(q); else addrDrop.hide();
+  });
+
+  phone.addEventListener('blur', () => {
+    if (!phone.value.trim()) return;
+    const p = normalizePhoneIN(phone.value);
+    if (p.ok) { phone.value = '+91 ' + p.digits; setInvalid(phone, false); msg('phone', ''); }
+  });
+  phone.addEventListener('input', () => { setInvalid(phone, false); msg('phone', ''); });
+  [f('name'), f('email')].forEach((input) => input && input.addEventListener('input', () => {
+    setInvalid(input, false); msg(input.name, '');
+  }));
+  stateSel.addEventListener('change', () => { setInvalid(stateSel, false); msg('state', ''); });
+}
+function validateCheckout(form) {
+  const f = (n) => form.elements[n];
+  const checks = [
+    ['name', f('name').value.trim().length >= 2, 'Please enter your full name.'],
+    ['email', /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f('email').value.trim()), 'Enter a valid email for your order confirmation.'],
+    ['phone', normalizePhoneIN(f('phone').value).ok, 'Enter a 10-digit Indian mobile number (starting 6–9).'],
+    ['pincode', /^\d{6}$/.test(f('pincode').value.trim()), 'PIN code must be 6 digits.'],
+    ['address_line', f('address_line').value.trim().length >= 8, 'Add house/flat, street and area so delivery is easy.'],
+    ['city', f('city').value.trim().length >= 2, 'Please enter your city.'],
+    ['state', !!f('state').value, 'Please select your state.'],
+  ];
+  let firstBad = null;
+  checks.forEach(([name, ok, text]) => {
+    const input = f(name);
+    input.classList.toggle('invalid', !ok);
+    input.setAttribute('aria-invalid', ok ? 'false' : 'true');
+    const el = form.querySelector(`[data-msg-for="${name}"]`);
+    if (el && !ok) { el.textContent = text; el.className = 'field-msg error'; }
+    if (!ok && !firstBad) firstBad = input;
+  });
+  if (firstBad) { firstBad.focus(); firstBad.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' }); }
+  return !firstBad;
+}
+
 /* ---- Checkout (Razorpay only, no COD) ---- */
 function openCheckout() {
   const { lines, subtotal, shipping, total } = cartTotals();
@@ -327,13 +539,13 @@ function openCheckout() {
       ? '<p class="pay-note">Pay securely with UPI or card via Razorpay. No cash on delivery.</p>'
       : '<p class="pay-note">Online payments are being set up. You can review your order below — payment will open once Razorpay is connected. For now, DM us on Instagram to order.</p>'}
     <form id="checkoutForm" class="form-grid">
-      <label class="field">Full name<input name="name" required value="${esc(u.name || '')}" autocomplete="name"></label>
-      <label class="field">Email<input name="email" type="email" required value="${esc(u.email || '')}" autocomplete="email"></label>
-      <label class="field">Phone<input name="phone" type="tel" required autocomplete="tel" placeholder="10-digit mobile"></label>
-      <label class="field">PIN code<input name="pincode" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="postal-code"></label>
-      <label class="field full">Address<input name="address_line" required autocomplete="street-address"></label>
-      <label class="field">City<input name="city" required autocomplete="address-level2"></label>
-      <label class="field">State<input name="state" required autocomplete="address-level1"></label>
+      <label class="field">Full name<input name="name" required value="${esc(u.name || '')}" autocomplete="name"><small class="field-msg" data-msg-for="name"></small></label>
+      <label class="field">Email<input name="email" type="email" required value="${esc(u.email || '')}" autocomplete="email"><small class="field-msg" data-msg-for="email"></small></label>
+      <label class="field">Phone<input name="phone" type="tel" required autocomplete="tel" inputmode="tel" placeholder="10-digit mobile"><small class="field-msg" data-msg-for="phone"></small></label>
+      <label class="field">PIN code<span class="addr-wrap"><input name="pincode" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="postal-code" placeholder="e.g. 500001" role="combobox" aria-expanded="false" aria-controls="pinLocalities" aria-autocomplete="list"><ul class="addr-list" id="pinLocalities" role="listbox" aria-label="Areas for this PIN code" hidden></ul></span><small class="field-msg" data-msg-for="pincode"></small></label>
+      <label class="field full">Address<span class="addr-wrap"><input name="address_line" required autocomplete="off" placeholder="House / flat, street, area — start typing for suggestions" role="combobox" aria-expanded="false" aria-controls="addrSuggestions" aria-autocomplete="list"><ul class="addr-list" id="addrSuggestions" role="listbox" aria-label="Address suggestions" hidden></ul></span><small class="field-msg" data-msg-for="address_line"></small><small class="addr-attr">Address suggestions © OpenStreetMap contributors</small></label>
+      <label class="field">City<input name="city" required autocomplete="address-level2" list="cityHints"><datalist id="cityHints"></datalist><small class="field-msg" data-msg-for="city"></small></label>
+      <label class="field">State<select name="state" required autocomplete="address-level1"><option value="">Select state</option>${IN_STATES.map((st) => `<option value="${esc(st)}">${esc(st)}</option>`).join('')}</select><small class="field-msg" data-msg-for="state"></small></label>
       <label class="field full">Notes (colour / size / gift message)<textarea name="notes"></textarea></label>
       <div class="full cart-summary">
         ${lines.map(({ product: p, quantity }) => `<div><span>${esc(p.name)} × ${quantity}</span><span>${money(p.price_paise * quantity)}</span></div>`).join('')}
@@ -346,13 +558,17 @@ function openCheckout() {
         ${state.config.payments_configured ? `Pay ${money(total)} with Razorpay` : 'Payments being set up'}</button>
     </form>`;
   openLayer($('#checkoutModal'));
+  initAddressAssist($('#checkoutForm'));
   $('#checkoutForm').addEventListener('submit', submitCheckout);
 }
 async function submitCheckout(e) {
   e.preventDefault();
+  if (!validateCheckout(e.target)) { toast('Please fix the highlighted fields.'); return; }
   const btn = e.target.querySelector('button[type="submit"]');
   btn.disabled = true; btn.textContent = 'Starting secure payment…';
   const customer = Object.fromEntries(new FormData(e.target).entries());
+  customer.phone = normalizePhoneIN(customer.phone).normalized || customer.phone;
+  customer.pincode = String(customer.pincode || '').replace(/\D/g, '').slice(0, 6);
   try {
     const created = await api('/api/payments/razorpay/create-order', {
       method: 'POST',
