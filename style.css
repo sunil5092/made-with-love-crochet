@@ -2074,3 +2074,30 @@ footer em,.footer .love-word{color:#8f1d47!important}
 }
 .detail-desc{white-space:pre-line}
 .field textarea[name="description"]{min-height:150px;line-height:1.55}
+
+/* Header: logo only, centred (menu left, icons right, search below) */
+.nav{position:relative;min-height:68px}
+.menu-btn{flex:0 0 auto;z-index:2}
+.nav-links{margin-left:.4rem;z-index:1}
+.nav-actions{margin-left:auto;z-index:2}
+.nav .logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;
+  display:grid;place-items:center;flex:none;min-width:0;padding:0}
+.nav .logo::before{left:50%;margin-left:-1.5px;top:-20px}
+.nav img.brand-logo{width:54px!important;height:54px!important;max-width:54px!important}
+@media(max-width:1100px){.nav-links{display:none}}
+@media(max-width:760px){
+  .nav{min-height:62px}
+  .nav img.brand-logo{width:48px!important;height:48px!important;max-width:48px!important}
+  .nav .logo::before{left:50%;top:-17px}
+}
+/* Hero skeleton (same footprint as arch, no layout shift) */
+.hero-skeleton{width:min(380px,100%);margin-inline:auto}
+.hero-skeleton-window{aspect-ratio:4/5;border:10px solid #ffffff;border-radius:999px 999px 30px 30px;
+  background:linear-gradient(110deg,#ffd9e4 30%,#fff0f4 48%,#ffd9e4 66%);background-size:220% 100%;
+  animation:heroShimmer 1.5s ease-in-out infinite;box-shadow:0 24px 54px rgba(214,61,110,.22)}
+.hero-skeleton-dots{display:flex;justify-content:center;gap:.45rem;padding:.85rem 0 .15rem}
+.hero-skeleton-dots span{width:10px;height:10px;border-radius:999px;background:rgba(231,84,128,.30)}
+.hero-skeleton-dots span:first-child{width:28px;background:#e75480}
+@keyframes heroShimmer{from{background-position:120% 0}to{background-position:-100% 0}}
+@media(max-width:760px){.hero-skeleton{width:min(330px,100%)}.hero-skeleton-window{border-width:8px}}
+@media(prefers-reduced-motion:reduce){.hero-skeleton-window{animation:none}}

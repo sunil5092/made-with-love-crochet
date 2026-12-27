@@ -171,7 +171,7 @@ function renderHero() {
           ${items.map((p, i) => `
             <button type="button" class="hero-arch-slide" data-hero-product="${p.id}" data-hero-index="${i}"
               aria-roledescription="slide" aria-label="${i + 1} of ${items.length}: ${esc(p.name)}, ${money(p.price_paise)} — tap to view and add to bag">
-              <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" ${i ? 'loading="lazy"' : ''} draggable="false">
+              <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" ${i ? 'loading="lazy"' : 'loading="eager" fetchpriority="high"'} decoding="async" draggable="false">
             </button>`).join('')}
         </div>
         ${items.length > 1 ? `
@@ -1977,18 +1977,53 @@ async function loadCategories() {
   }
   if (state.category !== 'All' && !CATEGORIES.includes(state.category)) state.category = 'All';
 }
+function cacheProductsForHero(products) {
+  try {
+    const featured = products.filter((p) => p.featured);
+    const heroItems = [...featured, ...products.filter((p) => !p.featured)].slice(0, 5)
+      .map((p) => ({ id: p.id, name: p.name, category: p.category, description: p.description || '',
+        price_paise: p.price_paise, compare_at_paise: p.compare_at_paise || null, stock: p.stock,
+        featured: !!p.featured, colors: p.colors || [], make_days: p.make_days || 0,
+        images: (p.images || []).slice(0, 1) }));
+    localStorage.setItem('mwl_hero_cache_v1', JSON.stringify(heroItems));
+    const full = JSON.stringify(products);
+    if (full.length < 1500000) localStorage.setItem('mwl_products_cache_v1', full);
+    else localStorage.removeItem('mwl_products_cache_v1');
+  } catch { /* cache is best-effort */ }
+}
+function hydrateFromCache() {
+  try {
+    const full = JSON.parse(localStorage.getItem('mwl_products_cache_v1') || 'null');
+    if (Array.isArray(full) && full.length) {
+      state.products = full;
+      renderHero(); renderCategories(); renderProducts(); renderCart();
+      return true;
+    }
+    const heroItems = JSON.parse(localStorage.getItem('mwl_hero_cache_v1') || 'null');
+    if (Array.isArray(heroItems) && heroItems.length) {
+      state.products = heroItems;
+      renderHero();
+      return true;
+    }
+  } catch { /* skeleton stays until fresh data arrives */ }
+  return false;
+}
 async function loadProducts() {
   const { products } = await api('/api/products');
   state.products = products;
+  cacheProductsForHero(products);
   await loadCategories();
   renderHero(); renderCategories(); renderProducts(); renderCart(); observeReveals();
 }
 (async function boot() {
+  const hadCache = hydrateFromCache();
   await loadConfig();
   try { await loadProducts(); }
   catch (e) {
-    $('#shopMeta').textContent = 'The shop database is being connected. Please refresh in a minute.';
-    $('#productGrid').innerHTML = `<p class="form-error">${esc(e.message)}</p>`;
+    if (!hadCache) {
+      $('#shopMeta').textContent = 'The shop database is being connected. Please refresh in a minute.';
+      $('#productGrid').innerHTML = `<p class="form-error">${esc(e.message)}</p>`;
+    }
   }
   if (state.token) {
     try { state.user = (await api('/api/auth/me')).user; }
