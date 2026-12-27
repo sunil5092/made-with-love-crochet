@@ -1011,3 +1011,6 @@ footer .fine{color:rgba(253,240,226,.72)}
 .category-chip.active small{background:rgba(255,255,255,.25);color:#fff}
 .category-chip.active .cat-chip-heart{color:#fff}
 @media(max-width:760px){#categoryGrid{justify-content:flex-start}.category-chip{min-height:46px;padding:.65rem 1rem;font-size:.9rem}}
+
+/* Instagram button text fully fits */
+@media(max-width:760px){.hero-actions{display:grid!important;grid-template-columns:1fr!important;gap:.6rem}.hero-actions .btn{width:100%;min-width:0;padding:.9rem 1rem;font-size:.95rem;white-space:normal;overflow:visible;text-overflow:clip;word-break:break-word;text-align:center;line-height:1.25}}
