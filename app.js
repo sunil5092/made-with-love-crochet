@@ -287,7 +287,7 @@ function renderAuth(mode = 'login') {
     <form id="authForm" class="form-grid">
       ${isRegister ? '<label class="field full">Name<input name="name" required autocomplete="name"></label>' : ''}
       <label class="field full">Email<input name="email" type="email" required autocomplete="email"></label>
-      <label class="field full">Password<input name="password" type="password" required minlength="8" autocomplete="${isRegister ? 'new-password' : 'current-password'}"></label>
+      <label class="field full">Password<input name="password" type="password" required ${isRegister ? 'minlength="10"' : ''} autocomplete="${isRegister ? 'new-password' : 'current-password'}"></label>
       <div class="full" id="authError"></div>
       <button class="btn primary wide full" type="submit">${isRegister ? 'Create account' : 'Sign in'}</button>
     </form>

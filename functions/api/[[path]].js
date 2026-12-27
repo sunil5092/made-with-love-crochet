@@ -2,10 +2,18 @@
 // Secrets come only from environment variables. Never commit real secrets.
 const enc = new TextEncoder();
 
+export const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(self "https://checkout.razorpay.com")',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'cross-origin-opener-policy': 'same-origin-allow-popups',
+};
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS },
   });
 }
 const err = (message, status = 400, code) => json({ error: message, ...(code ? { code } : {}) }, status);
@@ -54,7 +62,7 @@ async function signJwt(env, user) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
   const payload = b64url(enc.encode(JSON.stringify({
-    sub: user.id, email: user.email, name: user.name, role: user.role, iat: now, exp: now + 60 * 60 * 24 * 30,
+    sub: user.id, email: user.email, name: user.name, role: user.role, iat: now, exp: now + 60 * 60 * 24 * 7,
   })));
   const key = await crypto.subtle.importKey('raw', enc.encode(env.AUTH_SECRET),
     { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -66,6 +74,10 @@ async function authUser(request, env) {
   if (!header.startsWith('Bearer ') || !env.AUTH_SECRET) return null;
   const [h, p, s] = header.slice(7).split('.');
   if (!h || !p || !s) return null;
+  try {
+    const head = JSON.parse(new TextDecoder().decode(b64urlDecode(h)));
+    if (head.alg !== 'HS256' || head.typ !== 'JWT') return null;
+  } catch { return null; }
   const key = await crypto.subtle.importKey('raw', enc.encode(env.AUTH_SECRET),
     { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
   let ok = false;
@@ -96,6 +108,35 @@ async function readJson(request, maxLength = 100000) {
 const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
+// ---- Rate limiting (D1-backed, hashed identifiers, fail-open on DB error) ----
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function rateLimited(env, bucket, identifier, limit, windowSeconds) {
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS auth_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, bucket TEXT NOT NULL, ident TEXT NOT NULL,
+      created_at INTEGER NOT NULL)`).run();
+    const now = Math.floor(Date.now() / 1000);
+    const ident = await sha256Hex(`${bucket}:${identifier}`);
+    await env.DB.prepare('DELETE FROM auth_attempts WHERE created_at < ?').bind(now - 86400).run();
+    const row = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM auth_attempts WHERE bucket = ? AND ident = ? AND created_at > ?')
+      .bind(bucket, ident, now - windowSeconds).first();
+    return row && row.n >= limit;
+  } catch { return false; }
+}
+async function recordAttempt(env, bucket, identifier) {
+  try {
+    const ident = await sha256Hex(`${bucket}:${identifier}`);
+    await env.DB.prepare('INSERT INTO auth_attempts(bucket, ident, created_at) VALUES (?, ?, ?)')
+      .bind(bucket, ident, Math.floor(Date.now() / 1000)).run();
+  } catch { /* fail open */ }
+}
+const clientIp = (request) => request.headers.get('cf-connecting-ip') ||
+  (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+
 async function getSettings(env) {
   const rows = await env.DB.prepare('SELECT key, value FROM settings').all();
   const out = {};
@@ -123,7 +164,7 @@ async function listProducts(env, { admin = false, category = '', q = '' } = {}) 
   const binds = [];
   if (!admin) sql += ' AND active = 1';
   if (category) { sql += ' AND category = ?'; binds.push(category); }
-  if (q) { sql += ' AND (name LIKE ? OR category LIKE ? OR description LIKE ?)'; binds.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+  if (q) { sql += " AND (name LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')"; const like = `%${q.replace(/[%_\\]/g, '\\$&')}%`; binds.push(like, like, like); }
   sql += ' ORDER BY featured DESC, id ASC LIMIT 200';
   const products = (await env.DB.prepare(sql).bind(...binds).all()).results || [];
   const images = (await env.DB.prepare('SELECT * FROM product_images ORDER BY product_id, sort_order, id').all()).results || [];
@@ -162,7 +203,7 @@ export async function onRequest(context) {
   const route = parts.join('/');
   const method = request.method.toUpperCase();
 
-  if (method === 'OPTIONS') return new Response(null, { status: 204 });
+  if (method === 'OPTIONS') return new Response(null, { status: 204, headers: SECURITY_HEADERS });
   if (!env.DB) return err('Database binding DB is not configured yet.', 503, 'db_not_configured');
 
   try {
@@ -201,6 +242,10 @@ export async function onRequest(context) {
     }
 
     if (method === 'POST' && route === 'orders/track') {
+      if (await rateLimited(env, 'track', clientIp(request), 30, 900)) {
+        return err('Too many attempts. Please wait a few minutes and try again.', 429, 'rate_limited');
+      }
+      await recordAttempt(env, 'track', clientIp(request));
       const body = await readJson(request);
       const code = clean(body.code, 40).toUpperCase();
       const email = clean(body.email, 160).toLowerCase();
@@ -212,15 +257,19 @@ export async function onRequest(context) {
 
     // ---- Auth ----
     if (method === 'POST' && route === 'auth/register') {
+      if (await rateLimited(env, 'register', clientIp(request), 10, 3600)) {
+        return err('Too many attempts. Please wait a while and try again.', 429, 'rate_limited');
+      }
+      await recordAttempt(env, 'register', clientIp(request));
       const body = await readJson(request);
       const name = clean(body.name, 80);
       const email = clean(body.email, 160).toLowerCase();
       const password = String(body.password || '');
       if (name.length < 2) return err('Please enter your name.');
       if (!validEmail(email)) return err('Please enter a valid email.');
-      if (password.length < 8) return err('Password must be at least 8 characters.');
+      if (password.length < 10) return err('Password must be at least 10 characters.');
       const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
-      if (existing) return err('An account with this email already exists. Please sign in.', 409);
+      if (existing) return err('Could not create an account with these details. If you already have an account, please sign in.', 409);
       const role = adminEmails(env).includes(email) ? 'owner' : 'customer';
       const passwordHash = await hashPassword(password);
       const res = await env.DB.prepare(
@@ -235,8 +284,18 @@ export async function onRequest(context) {
       const body = await readJson(request);
       const email = clean(body.email, 160).toLowerCase();
       const password = String(body.password || '');
+      const bucketKey = `${clientIp(request)}:${email}`;
+      if (await rateLimited(env, 'login', bucketKey, 10, 900)) {
+        return err('Too many failed sign-in attempts. Please wait 15 minutes and try again.', 429, 'rate_limited');
+      }
       const user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
-      if (!user || !(await verifyPassword(password, user.password_hash))) {
+      // Verify against a dummy hash when the email is unknown so response
+      // timing does not reveal whether an account exists.
+      const stored = user ? user.password_hash
+        : 'pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      const passwordOk = await verifyPassword(password, stored);
+      if (!user || !passwordOk) {
+        await recordAttempt(env, 'login', bucketKey);
         return err('Email or password is incorrect.', 401);
       }
       return json({ token: await signJwt(env, user), user: publicUser(user, env) });
@@ -252,8 +311,8 @@ export async function onRequest(context) {
       const user = await authUser(request, env);
       if (!user) return err('Please sign in.', 401);
       const orders = (await env.DB.prepare(
-        'SELECT * FROM orders WHERE user_id = ? OR email = ? ORDER BY created_at DESC, id DESC LIMIT 100')
-        .bind(user.id, user.email).all()).results || [];
+        'SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 100')
+        .bind(user.id).all()).results || [];
       const out = [];
       for (const o of orders) out.push(await orderWithItems(env, o));
       return json({ orders: out });
@@ -261,6 +320,10 @@ export async function onRequest(context) {
 
     // ---- Razorpay payments (no COD) ----
     if (method === 'POST' && route === 'payments/razorpay/create-order') {
+      if (await rateLimited(env, 'create_order', clientIp(request), 30, 3600)) {
+        return err('Too many checkout attempts. Please wait a while and try again.', 429, 'rate_limited');
+      }
+      await recordAttempt(env, 'create_order', clientIp(request));
       const cfg = await razorpayConfig(env);
       if (!cfg.keyId || !cfg.keySecret) {
         return err('Online payments are being set up. Please check back shortly or DM us on Instagram.',
@@ -363,6 +426,7 @@ export async function onRequest(context) {
       const cfg = await razorpayConfig(env);
       if (!cfg.webhookSecret) return err('Webhook not configured.', 503);
       const raw = await request.text();
+      if (raw.length > 100000) return err('Payload too large.', 413);
       const signature = request.headers.get('x-razorpay-signature') || '';
       const expected = await hmacHex(cfg.webhookSecret, raw);
       if (!timingSafeEqual(expected, signature)) return err('Invalid webhook signature.', 400);
@@ -422,8 +486,9 @@ export async function onRequest(context) {
           }
           return err('Photos must be uploaded images (JPG/PNG/WebP) or https image links.');
         }
-        if (!name || !category || !Number.isFinite(price) || price < 0 ||
-            !Number.isFinite(stock) || stock < 0 || !images.length) {
+        if (!name || !category || !Number.isFinite(price) || price < 0 || price > 100000000 ||
+            (compare != null && (!Number.isFinite(compare) || compare < 0 || compare > 100000000)) ||
+            !Number.isFinite(stock) || stock < 0 || stock > 100000 || !images.length) {
           return err('Name, category, valid price, stock and at least one photo are required.');
         }
         const slug = clean(body.slug, 120).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') ||
@@ -506,6 +571,13 @@ export async function onRequest(context) {
         for (const key of allowed) {
           if (key in body) {
             const value = clean(body[key], 300);
+            if (key === 'instagram_url' && value && !/^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9_./-]*$/.test(value)) {
+              return err('Instagram link must be an https://instagram.com/… URL.');
+            }
+            if ((key === 'free_shipping_threshold_paise' || key === 'shipping_fee_paise') &&
+                value && (!/^\d+$/.test(value) || Number(value) > 10000000)) {
+              return err('Shipping amounts must be whole numbers (in paise).');
+            }
             if (key === 'razorpay_key_id' && value && !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(value)) {
               return err('Razorpay Key ID should look like rzp_test_… or rzp_live_… (Key ID only, never the secret).');
             }
