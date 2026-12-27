@@ -128,8 +128,11 @@ function productById(id) { return state.products.find((p) => p.id === Number(id)
 function productColors(p) {
   const list = Array.isArray(p?.colors) ? p.colors : [];
   return list.filter((c) => c && c.name && /^#[0-9a-f]{6}$/i.test(c.hex || ''))
-    .map((c) => ({ name: String(c.name), hex: String(c.hex).toLowerCase() }));
+    .map((c) => ({ name: String(c.name), hex: String(c.hex).toLowerCase(),
+      image: /^(https:\/\/\S+|data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$/.test(String(c.image || '').trim())
+        ? String(c.image).trim() : '' }));
 }
+const colorsEnabled = (p) => !!p && p.colors_enabled !== false && p.colors_enabled !== 0;
 function variantSwatch(p, variant) {
   const c = productColors(p || {}).find((x) => x.name.toLowerCase() === String(variant || '').toLowerCase());
   return c ? `<span class="variant-dot" style="background:${esc(c.hex)}" aria-hidden="true"></span>` : '';
@@ -727,7 +730,7 @@ function toggleWishlist(id, btn) {
 }
 function addToCart(id, quantity = 1, sourceBtn, opts = {}) {
   const product = productById(id);
-  const colors = productColors(product || {});
+  const colors = colorsEnabled(product) ? productColors(product || {}) : [];
   let variant = opts.variant || '';
   if (colors.length) {
     const match = colors.find((c) => c.name.toLowerCase() === String(variant).toLowerCase());
@@ -788,11 +791,19 @@ function renderCart() {
 function openProduct(id) {
   const p = productById(id);
   if (!p) return;
-  let index = 0;
   clearInterval(window.__mwlGalleryTimer);
   const soldOut = p.stock <= 0;
-  const colors = productColors(p);
+  const colors = colorsEnabled(p) ? productColors(p) : [];
   let selectedColor = colors.length ? colors[0].name : '';
+  // Gallery = product photos + any per-colour photos not already in the list.
+  const galleryImages = [...(p.images || [])];
+  colors.forEach((c) => {
+    if (c.image && !galleryImages.some((i) => i.url === c.image)) {
+      galleryImages.push({ url: c.image, alt: `${p.name} in ${c.name}` });
+    }
+  });
+  let index = colors.length && colors[0].image
+    ? Math.max(0, galleryImages.findIndex((i) => i.url === colors[0].image)) : 0;
   const discount = p.compare_at_paise && p.compare_at_paise > p.price_paise
     ? Math.round((1 - p.price_paise / p.compare_at_paise) * 100) : 0;
   const related = state.products
@@ -803,7 +814,7 @@ function openProduct(id) {
   const stopAuto = () => clearInterval(window.__mwlGalleryTimer);
   const startAuto = () => {
     stopAuto();
-    if (p.images.length < 2 || reducedMotion) return;
+    if (galleryImages.length < 2 || reducedMotion) return;
     window.__mwlGalleryTimer = setInterval(() => {
       if ($('#productModal')?.hidden) { stopAuto(); return; }
       if (galleryPaused || document.hidden) return;
@@ -811,8 +822,8 @@ function openProduct(id) {
     }, 3000);
   };
   const go = (i) => {
-    if (!p.images.length) return;
-    index = ((i % p.images.length) + p.images.length) % p.images.length;
+    if (!galleryImages.length) return;
+    index = ((i % galleryImages.length) + galleryImages.length) % galleryImages.length;
     const track = $('#galleryTrack');
     if (track) track.style.transform = `translate3d(${-index * 100}%,0,0)`;
     $$('#productDetail [data-dot], #productDetail [data-thumb]').forEach((b) => {
@@ -826,14 +837,14 @@ function openProduct(id) {
     const qtyNow = Math.max(1, Math.min(20, Math.floor(Number($('#detailQty')?.value)) || 1));
     $('#productDetail').innerHTML = `<div class="detail ref-detail">
       <div class="detail-gallery">
-        <div class="gallery-main-wrap" id="galleryWrap" ${p.images.length > 1 ? 'role="region" aria-roledescription="carousel" aria-label="Product photos"' : ''}>
+        <div class="gallery-main-wrap" id="galleryWrap" ${galleryImages.length > 1 ? 'role="region" aria-roledescription="carousel" aria-label="Product photos"' : ''}>
           <div class="gallery-track" id="galleryTrack">
-            ${(p.images.length ? p.images : [{url:'',alt:p.name}]).map((img,i)=>`<div class="gallery-slide" aria-hidden="${i!==index}"><img class="gallery-main" draggable="false" src="${esc(img.url||'')}" alt="${esc(img.alt||p.name)}" draggable="false"></div>`).join('')}
+            ${(galleryImages.length ? galleryImages : [{url:'',alt:p.name}]).map((img,i)=>`<div class="gallery-slide" aria-hidden="${i!==index}"><img class="gallery-main" draggable="false" src="${esc(img.url||'')}" alt="${esc(img.alt||p.name)}" draggable="false"></div>`).join('')}
           </div>
-          ${p.images.length > 1 ? `<span class="gallery-dots">${p.images.map((img, i) =>
-            `<button data-dot="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1} of ${p.images.length}" aria-current="${i === index}"></button>`).join('')}</span>` : ''}
+          ${galleryImages.length > 1 ? `<span class="gallery-dots">${galleryImages.map((img, i) =>
+            `<button data-dot="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1} of ${galleryImages.length}" aria-current="${i === index}"></button>`).join('')}</span>` : ''}
         </div>
-        ${p.images.length > 1 ? `<div class="thumbs">${p.images.map((img, i) =>
+        ${galleryImages.length > 1 ? `<div class="thumbs">${galleryImages.map((img, i) =>
           `<button data-thumb="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1}"><img src="${esc(img.url)}" alt=""></button>`).join('')}</div>` : ''}
       </div>
       <div class="detail-info"><span class="product-cat">${esc(p.category)}</span>
@@ -909,7 +920,7 @@ function openProduct(id) {
     $$('#productDetail [data-thumb], #productDetail [data-dot]').forEach((b) => b.addEventListener('click', () => { go(Number(b.dataset.thumb ?? b.dataset.dot)); startAuto(); }));
     go(index);
     const wrap = $('#galleryWrap'), track = $('#galleryTrack');
-    if (wrap && track && p.images.length > 1) {
+    if (wrap && track && galleryImages.length > 1) {
       let startX = null, dx = 0;
       wrap.addEventListener('pointerenter', () => { galleryPaused = true; });
       wrap.addEventListener('pointerleave', () => { galleryPaused = false; });
@@ -943,6 +954,11 @@ function openProduct(id) {
         x.classList.toggle('selected', on); x.setAttribute('aria-checked', String(on));
       });
       const label = $('#detailColorName'); if (label) label.textContent = selectedColor;
+      const chosen = colors.find((c) => c.name === selectedColor);
+      if (chosen && chosen.image) {
+        const i = galleryImages.findIndex((img) => img.url === chosen.image);
+        if (i >= 0) { go(i); startAuto(); }
+      }
     }));
     $('#detailShare')?.addEventListener('click', async () => {
       const url = `${location.origin}${location.pathname}#shop`;
@@ -1719,6 +1735,7 @@ function renderDraftPhotos() {
       </figcaption>
     </figure>`).join('');
   $('#photoCount').textContent = `${draftImages.length} of 8 photos · first photo is the cover customers see`;
+  if (window.__renderColorRows) window.__renderColorRows();
   $$('#photoGrid [data-photo-remove]').forEach((b) => b.addEventListener('click', () => {
     draftImages.splice(Number(b.dataset.photoRemove), 1); renderDraftPhotos();
   }));
@@ -1770,7 +1787,7 @@ async function addPhotoFiles(files) {
 }
 function openProductEditor(product) {
   const p = product || { name: '', category: CATEGORIES[0] || DEFAULT_CATEGORIES[0], price_paise: '', compare_at_paise: null,
-    stock: 10, featured: false, active: true, description: '', images: [], colors: [], make_days: 0 };
+    stock: 10, featured: false, active: true, description: '', images: [], colors: [], colors_enabled: false, make_days: 0 };
   draftImages = (p.images || []).map((i) => i.url);
   let draftColors = productColors(p);
   $('#adminEditorBody').innerHTML = `
@@ -1795,11 +1812,19 @@ function openProductEditor(product) {
         <option value="" ${p.active ? '' : 'selected'}>Hidden for now</option></select></label>
       <label class="field full">Product description<textarea name="description" rows="7" maxlength="2000"
         placeholder="Write about this product: size, yarn/material, colours, making time, custom options, care instructions…">${esc(p.description)}</textarea><small class="fine">Shown on the product page under the price. Press Enter for new lines.</small></label>
-      <div class="field full">
-        <span>Colours (optional)</span>
-        <small class="fine">Add colour choices customers can pick, e.g. Blue daisy. Leave empty if the product has no colour options.</small>
-        <div id="colorRows"></div>
-        <button type="button" class="small-btn" id="colorAdd">+ Add colour</button>
+      <div class="field full" id="colorsField">
+        <label class="colors-toggle-row">
+          <span>Let customers choose a colour
+            <small class="fine">On: customers pick a yarn colour before adding to bag, and the product photo changes to that colour's photo. Off: no colour selector is shown.</small>
+          </span>
+          <input type="checkbox" name="colors_enabled" id="colorsEnabled" class="switch-input" ${colorsEnabled(p) && (p.colors || []).length ? 'checked' : ''}>
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div id="colorsBody">
+          <div id="colorRows"></div>
+          <button type="button" class="small-btn" id="colorAdd">+ Add colour</button>
+          <small class="fine">For each colour you can pick one of the product photos below, or upload a photo of that colour.</small>
+        </div>
       </div>
       <div class="field full">
         <span>Product photos</span>
@@ -1826,13 +1851,32 @@ function openProductEditor(product) {
     </form>`;
   renderDraftPhotos();
   const renderColorRows = () => {
-    $('#colorRows').innerHTML = draftColors.map((c, i) => `
+    const body = $('#colorsBody');
+    const on = $('#colorsEnabled')?.checked;
+    if (body) body.classList.toggle('colors-off', !on);
+    const addBtn = $('#colorAdd'); if (addBtn) addBtn.disabled = !on;
+    $('#colorRows').innerHTML = draftColors.map((c, i) => {
+      const photoIdx = c.image ? draftImages.indexOf(c.image) : -1;
+      const isCustom = !!c.image && photoIdx < 0;
+      return `
       <div class="color-row" data-color-row="${i}">
-        <input type="color" value="${esc(c.hex)}" data-color-hex aria-label="Colour ${i + 1} shade">
-        <input type="text" value="${esc(c.name)}" data-color-name placeholder="Colour name, e.g. Blue daisy" aria-label="Colour ${i + 1} name" maxlength="40">
-        <input type="text" value="${esc(c.hex)}" data-color-hextext aria-label="Colour ${i + 1} hex code" maxlength="7" spellcheck="false">
-        <button type="button" class="small-btn danger" data-color-remove="${i}" aria-label="Remove colour ${esc(c.name || i + 1)}">Remove</button>
-      </div>`).join('');
+        <input type="color" value="${esc(c.hex)}" data-color-hex aria-label="Colour ${i + 1} shade" ${on ? '' : 'disabled'}>
+        <input type="text" value="${esc(c.name)}" data-color-name placeholder="Colour name, e.g. Blue daisy" aria-label="Colour ${i + 1} name" maxlength="40" ${on ? '' : 'disabled'}>
+        <input type="text" value="${esc(c.hex)}" data-color-hextext aria-label="Colour ${i + 1} hex code" maxlength="7" spellcheck="false" ${on ? '' : 'disabled'}>
+        <button type="button" class="small-btn danger" data-color-remove="${i}" aria-label="Remove colour ${esc(c.name || i + 1)}" ${on ? '' : 'disabled'}>Remove</button>
+        <div class="color-photo-row">
+          ${c.image ? `<img class="color-photo-preview" src="${esc(c.image)}" alt="${esc(c.name || 'Colour')} photo">` : '<span class="color-photo-preview empty" aria-hidden="true"></span>'}
+          <select data-color-photo aria-label="Photo for colour ${esc(c.name || i + 1)}" ${on ? '' : 'disabled'}>
+            <option value="" ${!c.image ? 'selected' : ''}>No photo for this colour</option>
+            ${draftImages.map((u, n) => `<option value="photo:${n}" ${photoIdx === n ? 'selected' : ''}>Product photo ${n + 1}${n === 0 ? ' (cover)' : ''}</option>`).join('')}
+            ${isCustom ? '<option value="custom" selected>Uploaded colour photo</option>' : ''}
+          </select>
+          <button type="button" class="small-btn" data-color-upload="${i}" ${on ? '' : 'disabled'}>Upload photo</button>
+          <input type="file" accept="image/*" hidden data-color-file="${i}">
+          ${c.image ? `<button type="button" class="small-btn" data-color-photo-remove="${i}" ${on ? '' : 'disabled'}>Remove photo</button>` : ''}
+        </div>
+      </div>`;
+    }).join('') || '<p class="fine">No colours yet — tap “+ Add colour”.</p>';
     $$('#colorRows [data-color-row]').forEach((row) => {
       const i = Number(row.dataset.colorRow);
       const picker = row.querySelector('[data-color-hex]');
@@ -1845,15 +1889,37 @@ function openProductEditor(product) {
         else hexText.value = draftColors[i].hex;
       });
       nameInput.addEventListener('input', () => { draftColors[i].name = nameInput.value; });
+      row.querySelector('[data-color-photo]').addEventListener('change', (e) => {
+        const v = e.target.value;
+        if (v.startsWith('photo:')) draftColors[i].image = draftImages[Number(v.slice(6))] || '';
+        else if (v === '') draftColors[i].image = '';
+        renderColorRows();
+      });
+      const fileInput = row.querySelector('[data-color-file]');
+      row.querySelector('[data-color-upload]').addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (!file) return;
+        if (!file.type.startsWith('image/')) { toast('That is not an image — use JPG, PNG or WebP.'); return; }
+        if (file.size > 15 * 1024 * 1024) { toast('That photo is over 15 MB — please use a smaller photo.'); return; }
+        try { draftColors[i].image = await compressImage(file); renderColorRows(); toast('Colour photo added'); }
+        catch { toast('Could not read that photo — try a JPG or PNG.'); }
+      });
+      row.querySelector('[data-color-photo-remove]')?.addEventListener('click', () => {
+        draftColors[i].image = ''; renderColorRows();
+      });
     });
     $$('#colorRows [data-color-remove]').forEach((b) => b.addEventListener('click', () => {
       draftColors.splice(Number(b.dataset.colorRemove), 1); renderColorRows();
     }));
   };
+  window.__renderColorRows = renderColorRows;
+  $('#colorsEnabled').addEventListener('change', renderColorRows);
   renderColorRows();
   $('#colorAdd').addEventListener('click', () => {
     if (draftColors.length >= 12) { toast('Maximum 12 colours per product.'); return; }
-    draftColors.push({ name: '', hex: '#f6a9bf' }); renderColorRows();
+    draftColors.push({ name: '', hex: '#f6a9bf', image: '' }); renderColorRows();
     const rows = $$('#colorRows [data-color-name]'); rows[rows.length - 1]?.focus();
   });
   const drop = $('#photoDrop'); const input = $('#photoInput');
@@ -1880,10 +1946,12 @@ function openProductEditor(product) {
     if (!draftImages.length) return fail('Add at least one photo — tap the upload box above.');
     const makeDays = Math.floor(Number(f.make_days || 0));
     if (!Number.isInteger(makeDays) || makeDays < 0 || makeDays > 60) return fail('Days to make must be a whole number between 0 and 60.');
-    const colors = draftColors.map((c) => ({ name: String(c.name || '').trim(), hex: String(c.hex || '').toLowerCase() }))
-      .filter((c) => c.name || c.hex !== '#f6a9bf');
+    const colors = draftColors.map((c) => ({ name: String(c.name || '').trim(), hex: String(c.hex || '').toLowerCase(), image: c.image || '' }))
+      .filter((c) => c.name || c.hex !== '#f6a9bf' || c.image);
     if (colors.some((c) => !c.name)) return fail('Give every colour a name, or remove that colour row.');
     if (new Set(colors.map((c) => c.name.toLowerCase())).size !== colors.length) return fail('Each colour name can be used only once.');
+    const colorsOn = !!$('#colorsEnabled')?.checked;
+    if (colorsOn && !colors.length) return fail('Colour choice is on — add at least one colour, or turn it off.');
     const btn = $('#productSaveBtn');
     btn.disabled = true; btn.textContent = 'Saving…';
     try {
@@ -1894,7 +1962,7 @@ function openProductEditor(product) {
           price_paise: price,
           compare_at_paise: f.compare ? Math.round(Number(f.compare) * 100) : null,
           stock: Math.max(0, Math.floor(Number(f.stock) || 0)),
-          featured: !!f.featured, active: !!f.active, images: draftImages, colors, make_days: makeDays,
+          featured: !!f.featured, active: !!f.active, images: draftImages, colors, colors_enabled: colorsOn, make_days: makeDays,
         }),
       });
       toast(product ? 'Product saved' : 'Product added to your shop');
@@ -2370,7 +2438,7 @@ function cacheProductsForHero(products) {
     const heroItems = [...featured, ...products.filter((p) => !p.featured)].slice(0, 5)
       .map((p) => ({ id: p.id, name: p.name, category: p.category, description: p.description || '',
         price_paise: p.price_paise, compare_at_paise: p.compare_at_paise || null, stock: p.stock,
-        featured: !!p.featured, colors: p.colors || [], make_days: p.make_days || 0,
+        featured: !!p.featured, colors: p.colors || [], colors_enabled: p.colors_enabled !== false, make_days: p.make_days || 0,
         images: (p.images || []).slice(0, 1) }));
     localStorage.setItem('mwl_hero_cache_v1', JSON.stringify(heroItems));
     const full = JSON.stringify(products);

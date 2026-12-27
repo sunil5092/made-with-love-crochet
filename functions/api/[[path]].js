@@ -181,6 +181,7 @@ async function ensureVariantColumns(env) {
     "ALTER TABLE products ADD COLUMN colors TEXT NOT NULL DEFAULT '[]'",
     "ALTER TABLE order_items ADD COLUMN variant TEXT NOT NULL DEFAULT ''",
     'ALTER TABLE products ADD COLUMN make_days INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE products ADD COLUMN colors_enabled INTEGER NOT NULL DEFAULT 1',
   ]) {
     try { await env.DB.prepare(sql).run(); }
     catch (e) {
@@ -196,6 +197,14 @@ function normalizeHex(raw) {
   if (!m) return '';
   return m[1].length === 3 ? '#' + [...m[1]].map((c) => c + c).join('') : '#' + m[1];
 }
+function validColorImage(raw) {
+  const u = String(raw || '').trim();
+  if (!u) return '';
+  if (/^https:\/\/\S+$/.test(u) && u.length <= 600) return u;
+  const m = u.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (m && Math.floor(m[2].length * 3 / 4) <= 600 * 1024) return u;
+  return null;
+}
 function parseColors(raw) {
   let list = raw;
   if (typeof raw === 'string') { try { list = JSON.parse(raw || '[]'); } catch { list = []; } }
@@ -205,7 +214,7 @@ function parseColors(raw) {
     const name = clean(c && c.name, 40).replace(/\s+/g, ' ');
     const hex = normalizeHex(c && c.hex);
     if (!name || !hex || seen.has(name.toLowerCase())) continue;
-    seen.add(name.toLowerCase()); out.push({ name, hex });
+    seen.add(name.toLowerCase()); out.push({ name, hex, image: validColorImage(c && c.image) || '' });
   }
   return out;
 }
@@ -221,7 +230,9 @@ function validateColors(raw) {
     if (/[<>{}]/.test(name)) return { error: 'Colour names cannot contain < > { } characters.' };
     if (!hex) return { error: `Colour “${name}” needs a valid hex like #f6a9bf.` };
     if (seen.has(name.toLowerCase())) return { error: `Colour “${name}” is added twice.` };
-    seen.add(name.toLowerCase()); out.push({ name, hex });
+    const image = validColorImage(c && c.image);
+    if (image === null) return { error: `Colour “${name}” photo must be an uploaded JPG/PNG/WebP (under 600 KB) or an https image link.` };
+    seen.add(name.toLowerCase()); out.push({ name, hex, image });
   }
   return { colors: out };
 }
@@ -233,6 +244,7 @@ function shapeProduct(row, images) {
     compare_at_paise: row.compare_at_paise, stock: row.stock,
     active: !!row.active, featured: !!row.featured,
     colors: parseColors(row.colors),
+    colors_enabled: row.colors_enabled === undefined || row.colors_enabled === null ? true : !!row.colors_enabled,
     make_days: Math.max(0, Math.floor(Number(row.make_days || 0)) || 0),
     images: images.filter((i) => i.product_id === row.id)
       .map((i) => ({ id: i.id, url: i.url, alt: i.alt, sort_order: i.sort_order })),
@@ -968,7 +980,7 @@ export async function onRequest(context) {
         const product = await env.DB.prepare('SELECT * FROM products WHERE id = ? AND active = 1').bind(productId).first();
         if (!product) return err('One product in your bag is no longer available.', 409);
         if (product.stock < quantity) return err(`Only ${product.stock} left of ${product.name}.`, 409);
-        const colors = parseColors(product.colors);
+        const colors = product.colors_enabled === 0 ? [] : parseColors(product.colors);
         let variant = '';
         if (colors.length) {
           const wanted = clean(item.variant || item.color, 40).toLowerCase();
@@ -1296,6 +1308,11 @@ export async function onRequest(context) {
         const checkedColors = validateColors(body.colors);
         if (checkedColors.error) return err(checkedColors.error);
         const colorsJson = JSON.stringify(checkedColors.colors);
+        const colorsEnabled = body.colors_enabled === undefined
+          ? (checkedColors.colors.length ? 1 : 0) : (body.colors_enabled ? 1 : 0);
+        if (colorsEnabled && !checkedColors.colors.length) {
+          return err('Colour choice is on — add at least one colour, or turn colour choice off.');
+        }
         const hasColorsColumn = await ensureVariantColumns(env);
         if (!name || !category || !Number.isFinite(price) || price < 0 || price > 100000000 ||
             (compare != null && (!Number.isFinite(compare) || compare < 0 || compare > 100000000)) ||
@@ -1315,10 +1332,10 @@ export async function onRequest(context) {
         if (method === 'POST') {
           const res = hasColorsColumn
             ? await env.DB.prepare(
-              `INSERT INTO products(slug, name, category, description, price_paise, compare_at_paise, stock, active, featured, colors, make_days)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+              `INSERT INTO products(slug, name, category, description, price_paise, compare_at_paise, stock, active, featured, colors, colors_enabled, make_days)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
               .bind(slug, name, category, description, price, compare, stock,
-                body.active === false ? 0 : 1, body.featured ? 1 : 0, colorsJson, makeDays).run()
+                body.active === false ? 0 : 1, body.featured ? 1 : 0, colorsJson, colorsEnabled, makeDays).run()
             : await env.DB.prepare(
               `INSERT INTO products(slug, name, category, description, price_paise, compare_at_paise, stock, active, featured)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -1332,9 +1349,9 @@ export async function onRequest(context) {
           if (hasColorsColumn) {
             await env.DB.prepare(
               `UPDATE products SET slug=?, name=?, category=?, description=?, price_paise=?, compare_at_paise=?,
-               stock=?, active=?, featured=?, colors=?, make_days=?, updated_at=datetime('now') WHERE id=?`)
+               stock=?, active=?, featured=?, colors=?, colors_enabled=?, make_days=?, updated_at=datetime('now') WHERE id=?`)
               .bind(slug, name, category, description, price, compare, stock,
-                body.active === false ? 0 : 1, body.featured ? 1 : 0, colorsJson, makeDays, productId).run();
+                body.active === false ? 0 : 1, body.featured ? 1 : 0, colorsJson, colorsEnabled, makeDays, productId).run();
           } else {
             await env.DB.prepare(
               `UPDATE products SET slug=?, name=?, category=?, description=?, price_paise=?, compare_at_paise=?,
