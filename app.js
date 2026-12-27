@@ -49,6 +49,7 @@ function renderCounts() {
 
 function openLayer(el) { el.hidden = false; $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; document.body.classList.add('layer-open'); }
 function closeLayers() {
+  clearInterval(window.__mwlGalleryTimer);
   closeMenu();
   ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal'].forEach((s) => { $(s).hidden = true; });
   $('#scrim').hidden = true; document.body.style.overflow = ''; document.body.classList.remove('layer-open');
@@ -336,6 +337,7 @@ function openProduct(id) {
   const p = productById(id);
   if (!p) return;
   let index = 0;
+  clearInterval(window.__mwlGalleryTimer);
   const soldOut = p.stock <= 0;
   const related = state.products
     .filter((x) => x.id !== p.id)
@@ -406,6 +408,12 @@ function openProduct(id) {
     $$('#productDetail [data-related-add]').forEach((b) => b.addEventListener('click', () => { closeLayers(); addToCart(Number(b.dataset.relatedAdd), 1, b); }));
   };
   draw(); openLayer($('#productModal'));
+  if (p.images.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    window.__mwlGalleryTimer = setInterval(() => {
+      if ($('#productModal')?.hidden) { clearInterval(window.__mwlGalleryTimer); return; }
+      index = (index + 1) % p.images.length; draw();
+    }, 3000);
+  }
   const card = $('#productModal .modal-card'); if (card) card.scrollTop = 0;
 }
 

@@ -1773,3 +1773,10 @@ footer em,.footer .love-word{color:#8f1d47!important}
   .hero-arch{width:min(330px,100%)}
   .hero-ig{width:min(330px,100%)}
 }
+
+/* Product gallery tiny dots */
+.gallery-main-wrap{position:relative}
+.gallery-dots{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px;background:rgba(61,36,48,.28);padding:6px 9px;border-radius:999px;z-index:3}
+.gallery-dots button{width:7px;height:7px;border-radius:50%;border:0;background:rgba(255,255,255,.65);padding:0;cursor:pointer;transition:all .25s}
+.gallery-dots button.active{width:20px;border-radius:999px;background:#fff}
+.gallery-main{transition:opacity .35s}
