@@ -119,12 +119,10 @@ function renderHero() {
   const rest = state.products.filter((p) => !p.featured);
   const items = [...featured, ...rest].slice(0, 3);
   $('#heroArt').innerHTML = items.map((p, i) => `
-    <figure class="float-card hero-product hero-tag hero-tag-${i + 1}" style="--fd:${i * 1.1}s" data-hero-product="${p.id}" role="button" tabindex="0" aria-label="Featured: ${esc(p.name)}, ${money(p.price_paise)} — tap to view and add to bag">
-      <span class="hero-tape" aria-hidden="true"></span>
+    <figure class="float-card hero-product hero-shape hero-shape-${i + 1}" style="--fd:${i * 0.9}s" data-hero-product="${p.id}" role="button" tabindex="0" aria-label="Featured: ${esc(p.name)}, ${money(p.price_paise)} — tap to view and add to bag">
       <span class="hero-featured-badge"><span aria-hidden="true">★</span> Featured</span>
-      <span class="hero-tag-photo"><img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy"></span>
-      <figcaption><span class="hero-tag-name">${esc(p.name)}</span><span class="hero-price-pill">${money(p.price_paise)}</span></figcaption>
-    </figure>`).join('');
+      <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
+      <figcaption>${esc(p.name)}<span>${money(p.price_paise)}</span></figcaption></figure>`).join('');
   $$('#heroArt [data-hero-product]').forEach((el) => {
     const open = () => openProduct(Number(el.dataset.heroProduct));
     el.addEventListener('click', open);
