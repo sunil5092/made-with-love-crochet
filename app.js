@@ -72,7 +72,7 @@ function flyToBag(sourceBtn) {
   const bag = $('#cartBtn');
   bag.classList.remove('bounce'); void bag.offsetWidth; bag.classList.add('bounce');
   if (reducedMotion || !sourceBtn || !bag) return;
-  const card = sourceBtn.closest('.product-card, .detail');
+  const card = sourceBtn.closest('.product-card, .featured-card, .detail');
   const img = card ? card.querySelector('img') : null;
   if (!img) return;
   const from = img.getBoundingClientRect(); const to = bag.getBoundingClientRect();
@@ -128,24 +128,85 @@ function renderHero() {
   });
 }
 function renderCategories() {
-  const tiles = CATEGORIES.map((cat, ci) => {
+  const grid = $('#categoryGrid');
+  const keepScroll = grid ? grid.scrollLeft : 0;
+  const tiles = CATEGORIES.map((cat) => {
     const items = state.products.filter((p) => p.category === cat);
     const img = items[0]?.images[0]?.url || '';
-    return `<button class="category-tile" data-category="${esc(cat)}">
-      <img src="${esc(img)}" alt="${esc(cat)}" loading="lazy">
-      <span class="cat-body"><span><strong>${esc(cat)}</strong><small>${items.length} piece${items.length === 1 ? '' : 's'}</small></span>
-      <span class="cat-arrow" aria-hidden="true">→</span></span></button>`;
+    const active = state.category === cat;
+    return `<button class="category-tile arch-tile${active ? ' active' : ''}" data-category="${esc(cat)}" aria-pressed="${active}" aria-label="Shop ${esc(cat)}, ${items.length} piece${items.length === 1 ? '' : 's'}">
+      <span class="cat-arch">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : '<span class="cat-arch-empty" aria-hidden="true">✿</span>'}</span>
+      <span class="cat-pill"><strong>${esc(cat)}</strong><small>${items.length} piece${items.length === 1 ? '' : 's'}</small></span></button>`;
   }).join('');
-  $('#categoryGrid').innerHTML = tiles +
-    `<button class="category-tile all" data-category="All"><span><strong>View all pieces</strong><br><small>${state.products.length} handmade pieces</small></span></button>`;
-  observeReveals();
+  const allActive = state.category === 'All';
+  grid.innerHTML = tiles +
+    `<button class="category-tile arch-tile all${allActive ? ' active' : ''}" data-category="All" aria-pressed="${allActive}" aria-label="View all ${state.products.length} handmade pieces">
+      <span class="cat-arch cat-arch-all"><span class="cat-all-script">View all</span><span class="cat-all-heart" aria-hidden="true">♥</span></span>
+      <span class="cat-pill"><strong>All pieces</strong><small>${state.products.length} handmade pieces</small></span></button>`;
+  if (keepScroll) grid.scrollLeft = keepScroll;
   $$('#categoryGrid [data-category]').forEach((btn) => btn.addEventListener('click', () => {
     setCategory(btn.dataset.category);
-    document.querySelector('#shop').scrollIntoView({ behavior: 'smooth' });
+    document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   }));
   $('#categoryChips').innerHTML = ['All', ...CATEGORIES].map((cat) =>
     `<button class="chip ${state.category === cat ? 'active' : ''}" data-chip="${esc(cat)}">${esc(cat)}</button>`).join('');
   $$('#categoryChips [data-chip]').forEach((btn) => btn.addEventListener('click', () => setCategory(btn.dataset.chip)));
+}
+function renderFeatured() {
+  const section = $('#featured'); const track = $('#featuredTrack'); const dots = $('#featuredDots');
+  if (!section || !track) return;
+  const featured = state.products.filter((p) => p.featured);
+  const items = (featured.length ? featured : state.products).slice(0, 8);
+  section.hidden = items.length === 0;
+  if (!items.length) { track.innerHTML = ''; if (dots) dots.innerHTML = ''; return; }
+  track.innerHTML = items.map((p, i) => {
+    const discount = p.compare_at_paise && p.compare_at_paise > p.price_paise
+      ? Math.round((1 - p.price_paise / p.compare_at_paise) * 100) : 0;
+    return `<article class="featured-card reveal" style="--d:${Math.min(i, 7) * 80}ms">
+      <button class="featured-media" data-fview="${p.id}" aria-label="View ${esc(p.name)}">
+        <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
+        <span class="featured-badge"><span aria-hidden="true">★</span> Featured</span>
+        ${discount ? `<span class="badge featured-off">${discount}% off</span>` : ''}
+      </button>
+      <div class="featured-body">
+        <span class="product-cat">${esc(p.category)}</span>
+        <span class="featured-name">${esc(p.name)}</span>
+        <span class="price-row"><span class="price">${money(p.price_paise)}</span>
+        ${p.compare_at_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</span>
+        <span class="stock-note">${p.stock > 0 ? (p.stock <= 5 ? `Only ${p.stock} ready` : 'Made to order') : 'Sold out'}</span>
+        <div class="featured-actions">
+          <button class="add-btn featured-add" data-fadd="${p.id}" ${p.stock <= 0 ? 'disabled' : ''}>${p.stock > 0 ? 'Add to bag' : 'Sold out'}</button>
+          <button class="btn ghost featured-view" data-fview="${p.id}">View</button>
+        </div>
+      </div></article>`;
+  }).join('');
+  if (dots) {
+    dots.innerHTML = items.map((p, i) =>
+      `<button type="button" class="featured-dot${i === 0 ? ' active' : ''}" data-fdot="${i}" aria-label="Show featured piece ${i + 1}: ${esc(p.name)}"><span></span></button>`).join('');
+    $$('#featuredDots [data-fdot]').forEach((d) => d.addEventListener('click', () => {
+      const card = track.children[Number(d.dataset.fdot)];
+      if (card) track.scrollTo({ left: card.offsetLeft - track.offsetLeft, behavior: reducedMotion ? 'auto' : 'smooth' });
+    }));
+  }
+  let ticking = false;
+  track.onscroll = () => {
+    if (ticking || !dots) return; ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const cards = [...track.children]; if (!cards.length) return;
+      const mid = track.scrollLeft + track.clientWidth / 2;
+      let best = 0, bestDist = Infinity;
+      cards.forEach((c, i) => {
+        const centre = (c.offsetLeft - track.offsetLeft) + c.clientWidth / 2;
+        const dist = Math.abs(centre - mid);
+        if (dist < bestDist) { bestDist = dist; best = i; }
+      });
+      $$('#featuredDots .featured-dot').forEach((d, i) => d.classList.toggle('active', i === best));
+    });
+  };
+  $$('#featuredTrack [data-fview]').forEach((b) => b.addEventListener('click', () => openProduct(Number(b.dataset.fview))));
+  $$('#featuredTrack [data-fadd]').forEach((b) => b.addEventListener('click', () => addToCart(Number(b.dataset.fadd), 1, b)));
+  observeReveals();
 }
 function setCategory(cat) { state.category = cat; state.wishlistOnly = false; renderCategories(); renderProducts(); }
 
@@ -1062,7 +1123,7 @@ async function loadConfig() {
 async function loadProducts() {
   const { products } = await api('/api/products');
   state.products = products;
-  renderHero(); renderCategories(); renderProducts(); renderCart(); observeReveals();
+  renderHero(); renderCategories(); renderFeatured(); renderProducts(); renderCart(); observeReveals();
 }
 (async function boot() {
   await loadConfig();
