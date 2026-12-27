@@ -1871,3 +1871,5 @@ footer em,.footer .love-word{color:#8f1d47!important}
 /* Top ticker reference style */
 .topbar{background:linear-gradient(90deg,#d81b60,#e91e63 55%,#d81b60)!important;color:#fff!important;text-transform:uppercase;letter-spacing:.04em}
 .topbar strong{color:#fff!important}
+.topbar{font-size:.82rem!important;padding-block:.42rem!important}
+@media(max-width:760px){.topbar{font-size:.8rem!important}}
