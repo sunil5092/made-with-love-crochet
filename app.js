@@ -209,12 +209,14 @@ function measureChromeDuringTransition() {
 }
 let productChromeRaf = null;
 let menuChromeRaf = null;
+let bagChromeRaf = null;
 /* Nav-only chrome reasons: product sheet and menu drawer both hide the
    ticker + search. Tracked separately so swapping product <-> menu keeps
    the chrome collapsed (no expand/collapse flicker), while closing the
    last one expands it back. */
 let productChromeOpen = false;
 let menuChromeOpen = false;
+let bagChromeOpen = false;
 let chromeCollapsed = false;
 /* Expanded ticker/search heights, remembered so the FULL chrome height
    can be recomputed while they are collapsed (product/menu open) or
@@ -265,7 +267,8 @@ function syncChromeHeight() {
 function applyChromeCollapse() {
   document.body.classList.toggle('product-open', productChromeOpen);
   document.body.classList.toggle('menu-open', menuChromeOpen);
-  const open = productChromeOpen || menuChromeOpen;
+  document.body.classList.toggle('bag-open', bagChromeOpen);
+  const open = productChromeOpen || menuChromeOpen || bagChromeOpen;
   if (open === chromeCollapsed) return;
   chromeCollapsed = open;
   const search = $('#headerSearch');
@@ -293,6 +296,11 @@ function setProductChrome(open) {
 function setMenuChrome(open) {
   if (menuChromeRaf) { cancelAnimationFrame(menuChromeRaf); menuChromeRaf = null; }
   menuChromeOpen = open;
+  applyChromeCollapse();
+}
+function setBagChrome(open) {
+  if (bagChromeRaf) { cancelAnimationFrame(bagChromeRaf); bagChromeRaf = null; }
+  bagChromeOpen = open;
   applyChromeCollapse();
 }
 syncChromeHeight();
@@ -371,12 +379,16 @@ function openLayer(el) {
   syncChromeHeight();
   lockScroll('layer'); /* before closeMenu so a menu->layer swap stays locked */
   const isProduct = el.id === 'productModal';
-  /* Menu -> product: claim the nav-only chrome before the menu releases
-     it, so the search never flashes back between the two. */
-  if (isProduct && menuChromeOpen) setProductChrome(true);
+  const isBag = el.id === 'cartDrawer';
+  /* Menu/product/bag swaps: claim the nav-only chrome for the incoming
+     sheet before the outgoing one releases it, so the search never
+     flashes back between the two. */
+  if (isProduct && (menuChromeOpen || bagChromeOpen)) setProductChrome(true);
+  if (isBag && (menuChromeOpen || productChromeOpen)) setBagChrome(true);
   closeMenu({ returnFocus: false });
   LAYER_SELECTORS.forEach((sel) => { const layer = $(sel); if (layer && layer !== el) layer.hidden = true; });
-  if (!isProduct) setProductChrome(false); /* search/ticker return for other sheets */
+  if (!isProduct) setProductChrome(false);
+  if (!isBag) setBagChrome(false); /* search/ticker return for other sheets */
   el.hidden = false; $('#scrim').hidden = false;
   document.body.classList.add('layer-open');
   syncProductClose();
@@ -389,10 +401,17 @@ function openLayer(el) {
       if (!el.hidden) setProductChrome(true);
     });
   }
+  if (isBag && !document.body.classList.contains('bag-open')) {
+    bagChromeRaf = requestAnimationFrame(() => {
+      bagChromeRaf = null;
+      if (!el.hidden) setBagChrome(true);
+    });
+  }
 }
 function closeLayers() {
   clearInterval(window.__mwlGalleryTimer);
-  setProductChrome(false); /* search/ticker expand back */
+  setProductChrome(false);
+  setBagChrome(false); /* search/ticker expand back (unless menu holds them) */
 
   closeFilterPanel({ returnFocus: false });
   closeMenu();
@@ -2317,7 +2336,7 @@ function openMenu() {
   if (menuWasOpen) { closeLayers(); return; }
   /* Product -> menu: claim the nav-only chrome before the product sheet
      releases it, so the search never flashes back between the two. */
-  if (productChromeOpen) setMenuChrome(true);
+  if (productChromeOpen || bagChromeOpen) setMenuChrome(true);
   closeLayers(); /* product/other sheet closes, menu layers in its place */
   syncChromeHeight();
   renderMenuCats();
