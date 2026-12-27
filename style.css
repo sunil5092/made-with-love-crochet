@@ -2752,3 +2752,31 @@ body.menu-cats-open .menu-brand a{font-size:.72rem}
   .menu-btn{width:36px;height:36px;flex:0 0 36px}
   .header-brand-script{font-size:1.12rem}
 }
+
+/* ===== Empty collection state + robust desktop edges (20261227fix2) =====
+   Empty state: message + Show all products escape button, never a dead end. */
+#emptyState{display:flex;flex-direction:column;align-items:center;gap:1rem;text-align:center}
+#emptyState[hidden]{display:none!important}
+.empty-state-btn{min-height:44px;padding:.65rem 1.4rem}
+/* Desktop edges: inset lives on the sections themselves with !important,
+   so no earlier layer can pull headings/cards back to the bezel.
+   Content column = 1240px centred with 40px minimum side padding.
+   Marquee stays full-bleed. Mobile (<=760px) untouched. */
+@media(min-width:761px){
+  main{width:100%!important;max-width:none!important;margin-inline:0!important;padding-inline:0!important}
+  section.section,.section,section.hero,.hero{
+    padding-inline:max(40px,calc((100vw - 1240px)/2 + 40px))!important;
+    box-sizing:border-box!important;
+  }
+  .nav{
+    width:100%!important;max-width:none!important;margin-inline:0!important;
+    padding-inline:max(40px,calc((100vw - 1240px)/2 + 40px))!important;
+    box-sizing:border-box!important;
+  }
+  footer.site-footer{
+    padding-inline:max(40px,calc((100vw - 1240px)/2 + 40px))!important;
+    box-sizing:border-box!important;
+  }
+  .footer-grid,.footer-bottom{max-width:none!important;width:100%!important;margin-inline:0!important}
+  .marquee{margin-inline:0!important;width:100%!important}
+}

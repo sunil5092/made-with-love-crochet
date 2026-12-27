@@ -598,12 +598,32 @@ function visibleProducts(filters = state.filters) {
   if (state.sort === 'name') items.sort((a, b) => a.name.localeCompare(b.name));
   return items;
 }
+function showAllProducts() {
+  state.wishlistOnly = false;
+  state.filters = blankFilters();
+  draftFilters = blankFilters();
+  state.category = 'All';
+  state.query = '';
+  const search = $('#searchInput'); if (search) search.value = '';
+  renderFilterPanel(); renderCategories(); renderProducts(); renderMenuCats(); updateFilterBadge();
+}
 function renderProducts() {
   const items = visibleProducts();
-  $('#emptyState').hidden = items.length > 0;
-  $('#emptyState').textContent = activeFilterCount() || state.query
-    ? 'No pieces match those filters yet. Try clearing a filter or another search word.'
-    : 'No pieces here yet.';
+  const emptyEl = $('#emptyState');
+  emptyEl.hidden = items.length > 0;
+  if (!items.length) {
+    const filtered = state.wishlistOnly || activeFilterCount() > 0 || !!state.query;
+    const message = state.wishlistOnly && !state.wishlist.length
+      ? 'Your wishlist is empty — tap a heart on any piece to save it here.'
+      : state.wishlistOnly
+        ? 'No wishlist pieces match those filters yet.'
+        : filtered
+          ? 'No pieces match those filters yet. Try clearing a filter or another search word.'
+          : 'No pieces here yet.';
+    emptyEl.innerHTML = `<span class="empty-state-text">${esc(message)}</span>`
+      + (filtered ? '<button type="button" class="btn primary empty-state-btn" id="emptyShowAll">Show all products</button>' : '');
+    $('#emptyShowAll')?.addEventListener('click', showAllProducts);
+  }
   $('#productGrid').innerHTML = items.map((p, pi) => {
     const discount = p.compare_at_paise && p.compare_at_paise > p.price_paise
       ? Math.round((1 - p.price_paise / p.compare_at_paise) * 100) : 0;
@@ -2369,6 +2389,8 @@ $('#menuCatsPanel').addEventListener('click', (e) => {
   if (e.target === e.currentTarget || e.target.id === 'menuCats') closeMenuCats();
 });
 function showWishlist() {
+  /* Empty wishlist: show the empty state (with Show all products escape)
+     instead of silently trapping the collection on an empty filter. */
   state.wishlistOnly = true; renderProducts(); renderMenuCats();
   closeMenu({ returnFocus: false });
   document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
