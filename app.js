@@ -4,7 +4,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const DEFAULT_CATEGORIES = ['Amigurumi & Plushies','Bags & Totes','Flowers & Bouquets','Wearables','Baby & Kids','Home Decor','Accessories'];
 let CATEGORIES = [...DEFAULT_CATEGORIES]; // replaced by /api/categories on load
 const state = {
-  products: [], categories: [], config: { payments_configured: false, free_shipping_threshold_paise: 99900, shipping_fee_paise: 7900, whatsapp_number: '' },
+  products: [], categories: [], config: { payments_configured: false, free_shipping_threshold_paise: 99900, shipping_fee_paise: 7900, whatsapp_number: '', about_photo: '', about_title: '', about_story: '' },
   category: 'All', query: '', sort: 'featured', wishlistOnly: false,
   filters: { priceMin: null, priceMax: null, categories: [], inStock: false, featured: false, discount: false },
   shippingRates: [], deliveryState: localStorage.getItem('mwl_delivery_state') || '',
@@ -85,6 +85,36 @@ function openPolicy(kind) {
 document.addEventListener('click', (e) => {
   const btn = e.target.closest?.('[data-policy]');
   if (btn) openPolicy(btn.dataset.policy);
+});
+const ABOUT_DEFAULTS = {
+  title: 'Meet the maker',
+  story: 'Made With Love Crochet began in Hyderabad with a ball of yarn, a crochet hook, and a love for making soft, beautiful things by hand.\n\nEvery bag, flower, accessory and gift is crocheted to order, one loop at a time — so each piece carries a little of the patience and care that went into making it.\n\nThank you for supporting handmade.',
+};
+function aboutContent() {
+  return {
+    photo: state.config.about_photo || '',
+    title: (state.config.about_title || '').trim() || ABOUT_DEFAULTS.title,
+    story: (state.config.about_story || '').trim() || ABOUT_DEFAULTS.story,
+  };
+}
+function openAbout() {
+  const about = aboutContent();
+  const photo = about.photo || 'logo.webp';
+  const paragraphs = about.story.split(/\n\s*\n/).map((para) => para.trim()).filter(Boolean)
+    .map((para) => `<p>${esc(para).replace(/\n/g, '<br>')}</p>`).join('');
+  $('#aboutBody').innerHTML = `<div class="about-sheet">
+    <p class="about-kicker">About Us</p>
+    <figure class="about-photo${about.photo ? '' : ' about-photo-logo'}">
+      <img src="${esc(photo)}" alt="${about.photo ? esc(about.title) : 'Made With Love Crochet logo'}" draggable="false">
+    </figure>
+    <h2>${esc(about.title)}</h2>
+    <div class="about-story">${paragraphs}</div>
+    <a class="btn primary about-cta" href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener">DM for custom orders</a>
+  </div>`;
+  openLayer($('#aboutModal'));
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest?.('[data-about]')) openAbout();
 });
 document.addEventListener('click', (e) => {
   const link = e.target.closest?.('[data-whatsapp]');
@@ -300,7 +330,7 @@ document.addEventListener('touchmove', (e) => {
   e.preventDefault();
 }, { passive: false });
 
-const LAYER_SELECTORS = ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal', '#policyModal'];
+const LAYER_SELECTORS = ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal', '#policyModal', '#aboutModal'];
 function openLayer(el) {
   syncChromeHeight();
   lockScroll('layer'); /* before closeMenu so a menu->layer swap stays locked */
@@ -2032,12 +2062,66 @@ function renderAdminSettings(data) {
       <label class="field">Shipping fee (₹)<input name="shipping_fee" inputmode="decimal" value="${Number(s.shipping_fee_paise || 7900) / 100}"></label>
       <label class="field full">Return policy (shown on every product)
         <textarea name="return_policy" maxlength="2000" placeholder="This product is not eligible for return.">${esc(s.return_policy || 'This product is not eligible for return.')}</textarea></label>
+      <div class="field full about-settings">
+        <span>About Us — your photo &amp; story</span>
+        <small class="fine">Shown when customers tap About Us in the menu or footer. Upload your picture and write a short story about you.</small>
+        <div class="about-photo-row">
+          <figure class="about-photo-preview" id="aboutPhotoPreview">
+            <img src="${esc(s.about_photo || 'logo.webp')}" alt="About Us photo preview">
+          </figure>
+          <div class="about-photo-actions">
+            <button type="button" class="small-btn" id="aboutPhotoBtn">Upload your photo</button>
+            <button type="button" class="small-btn danger" id="aboutPhotoRemove" ${s.about_photo ? '' : 'hidden'}>Remove photo</button>
+            <small class="fine">Resized automatically. Without a photo, the store logo is shown.</small>
+            <div id="aboutPhotoStatus" aria-live="polite"></div>
+          </div>
+        </div>
+        <input type="file" id="aboutPhotoInput" accept="image/*" hidden>
+      </div>
+      <label class="field full">About heading<input name="about_title" maxlength="80"
+        value="${esc(s.about_title || '')}" placeholder="Meet the maker"></label>
+      <label class="field full">Your story
+        <textarea name="about_story" rows="7" maxlength="3000"
+          placeholder="Write a short story about you and your crochet — how you started, what you love making…">${esc(s.about_story || '')}</textarea>
+        <small class="fine">Press Enter twice for a new paragraph. Leave blank to use the default story.</small></label>
       <div class="field full"><span>Owner emails (dashboard access)</span>
         <p class="fine">${(owner_emails && owner_emails.length ? owner_emails : [state.user.email]).map(esc).join(' · ')}<br>
         Managed by Muse in Cloudflare — ask to add or remove an owner.</p></div>
       <div class="full" id="settingsError"></div>
       <button class="btn primary full" type="submit">Save settings</button>
     </form></div>`;
+  let aboutPhotoDraft = s.about_photo || '';
+  const aboutPreviewImg = $('#aboutPhotoPreview img');
+  const aboutRemoveBtn = $('#aboutPhotoRemove');
+  const aboutStatus = $('#aboutPhotoStatus');
+  const showAboutPhoto = () => {
+    aboutPreviewImg.src = aboutPhotoDraft || 'logo.webp';
+    aboutRemoveBtn.hidden = !aboutPhotoDraft;
+  };
+  $('#aboutPhotoBtn').addEventListener('click', () => $('#aboutPhotoInput').click());
+  aboutRemoveBtn.addEventListener('click', () => {
+    aboutPhotoDraft = ''; showAboutPhoto();
+    aboutStatus.innerHTML = '<p class="form-ok">Photo removed — the store logo will be shown. Save settings to apply.</p>';
+  });
+  $('#aboutPhotoInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      aboutStatus.innerHTML = `<p class="form-error">“${esc(file.name)}” is not an image — use a JPG, PNG or WebP photo.</p>`; return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      aboutStatus.innerHTML = `<p class="form-error">“${esc(file.name)}” is over 15 MB — please use a smaller photo.</p>`; return;
+    }
+    aboutStatus.innerHTML = '<p class="form-ok">Preparing your photo…</p>';
+    try {
+      aboutPhotoDraft = await compressImage(file);
+      showAboutPhoto();
+      aboutStatus.innerHTML = '<p class="form-ok">Photo ready — resized automatically. Save settings to publish it.</p>';
+    } catch {
+      aboutStatus.innerHTML = `<p class="form-error">Could not read “${esc(file.name)}” — try a JPG or PNG.</p>`;
+    }
+  });
   $('#settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target).entries());
@@ -2047,6 +2131,7 @@ function renderAdminSettings(data) {
         free_shipping_threshold_paise: String(Math.round(Number(f.free_shipping) * 100)),
         shipping_fee_paise: String(Math.round(Number(f.shipping_fee) * 100)),
         return_policy: f.return_policy,
+        about_photo: aboutPhotoDraft, about_title: f.about_title, about_story: f.about_story,
       }) });
       toast('Settings saved'); adminCache = null; await loadConfig(); renderAdmin();
     } catch (err) { $('#settingsError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
@@ -2157,6 +2242,7 @@ $('#menuWishlist').addEventListener('click', () => {
 });
 $('#menuAccount').addEventListener('click', () => { closeMenu({ returnFocus: false }); renderAuth(); openLayer($('#authModal')); });
 $('#menuOwner').addEventListener('click', () => { closeMenu({ returnFocus: false }); showAdmin(); });
+$('#menuAbout').addEventListener('click', () => { closeMenu({ returnFocus: false }); openAbout(); });
 menuDrawer.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab') return;
   const focusables = $$('a[href], button:not([disabled])', menuDrawer).filter((el) => el.offsetParent !== null);

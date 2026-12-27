@@ -603,6 +603,21 @@ const canonicalState = (raw) => {
   return IN_STATES.find((x) => x.toLowerCase() === v.toLowerCase()) || STATE_ALIASES[v.toLowerCase()] || v;
 };
 const DEFAULT_RETURN_POLICY = 'This product is not eligible for return.';
+const DEFAULT_ABOUT_TITLE = 'Meet the maker';
+const DEFAULT_ABOUT_STORY = [
+  'Made With Love Crochet began in Hyderabad with a ball of yarn, a crochet hook, and a love for making soft, beautiful things by hand.',
+  'Every bag, flower, accessory and gift is crocheted to order, one loop at a time — so each piece carries a little of the patience and care that went into making it.',
+  'Thank you for supporting handmade.',
+].join('\n\n');
+// About photo is an owner-uploaded data URL (same auto-resize as product
+// photos: max 1000px JPEG, ~600KB decoded cap). Empty = logo fallback.
+function validAboutPhoto(value) {
+  if (!value) return '';
+  const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(value);
+  if (!m) return null;
+  const decodedBytes = Math.floor(m[2].length * 3 / 4);
+  return decodedBytes <= 600 * 1024 ? value : null;
+}
 let shippingReady = false;
 async function ensureShipping(env) {
   if (shippingReady) return true;
@@ -743,6 +758,9 @@ export async function onRequest(context) {
         return_policy: cfg.settings.return_policy || DEFAULT_RETURN_POLICY,
         whatsapp_number: /^\d{10,15}$/.test(String(cfg.settings.whatsapp_number || '').replace(/\D/g, ''))
           ? String(cfg.settings.whatsapp_number).replace(/\D/g, '') : '',
+        about_photo: validAboutPhoto(cfg.settings.about_photo || '') || '',
+        about_title: clean(cfg.settings.about_title, 80) || DEFAULT_ABOUT_TITLE,
+        about_story: clean(cfg.settings.about_story, 3000) || DEFAULT_ABOUT_STORY,
       });
     }
 
@@ -1362,13 +1380,25 @@ export async function onRequest(context) {
       }
 
       if (method === 'PUT' && route === 'admin/settings') {
-        const body = await readJson(request);
+        const body = await readJson(request, 950000);
         const allowed = ['store_name', 'instagram_url', 'whatsapp_number', 'razorpay_key_id',
           'free_shipping_threshold_paise', 'shipping_fee_paise',
-          'shipping_days_min', 'shipping_days_max', 'return_policy'];
+          'shipping_days_min', 'shipping_days_max', 'return_policy',
+          'about_photo', 'about_title', 'about_story'];
         for (const key of allowed) {
           if (key in body) {
-            let value = clean(body[key], key === 'return_policy' ? 2000 : 300);
+            const limit = key === 'about_photo' ? 850000
+              : key === 'about_story' ? 3000
+              : key === 'return_policy' ? 2000
+              : key === 'about_title' ? 80 : 300;
+            let value = clean(body[key], limit);
+            if (key === 'about_photo') {
+              const photo = validAboutPhoto(value);
+              if (photo === null) {
+                return err('About photo must be an uploaded JPG, PNG or WebP image (auto-resized, max ~600KB).');
+              }
+              value = photo;
+            }
             if (key === 'instagram_url' && value && !/^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9_./-]*$/.test(value)) {
               return err('Instagram link must be an https://instagram.com/… URL.');
             }
