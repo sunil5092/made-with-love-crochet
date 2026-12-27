@@ -1867,3 +1867,7 @@ footer em,.footer .love-word{color:#8f1d47!important}
 @media(prefers-reduced-motion:reduce){
   .header-search-pill{transition:none}
 }
+
+/* Top ticker reference style */
+.topbar{background:linear-gradient(90deg,#d81b60,#e91e63 55%,#d81b60)!important;color:#fff!important;text-transform:uppercase;letter-spacing:.04em}
+.topbar strong{color:#fff!important}
