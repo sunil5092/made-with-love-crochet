@@ -31,8 +31,8 @@ var pl=document.createElement('link');pl.rel='preload';pl.as='image';pl.href=u;p
 /* Fixed header from first paint: body padding reserves the full chrome
    height (fallbacks match style.css; app.js measures the exact height). */
 .site-header{position:fixed;top:0;left:0;right:0;width:100%;z-index:80}
-body{padding-top:172px}
-@media(max-width:760px){body{padding-top:161px}}
+body{padding-top:166px}
+@media(max-width:760px){body{padding-top:155px}}
 </style>
 </head>
 <body>
@@ -43,9 +43,7 @@ body{padding-top:172px}
     <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menuDrawer">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
     </button>
-    <a class="logo" href="#top" aria-label="Made With Love Crochet — home">
-      <img class="brand-logo" src="logo.webp" alt="" width="256" height="256" fetchpriority="high">
-    </a>
+    <a class="logo header-brand" href="#top" aria-label="Made With Love Crochet — home"><span class="header-brand-script">Made With Love Crochet</span></a>
     <div class="nav-links">
       <a href="#shop">Shop</a><a href="#categories">Categories</a><a href="#track">Track order</a><a href="#story">Our story</a>
     </div>

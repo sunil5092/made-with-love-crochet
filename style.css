@@ -2617,3 +2617,29 @@ body.menu-cats-open .menu-brand a{font-size:.72rem}
 .color-photo-preview.empty{display:inline-block}
 .color-photo-row select{flex:1 1 170px;min-width:0}
 @media(prefers-reduced-motion:reduce){.colors-toggle-row .switch,.colors-toggle-row .switch::after{transition:none}}
+
+/* ===== Header C: script name centre (no hanging logo) + close fix =====
+   Close × root cause: .modal-card entrance animation (fill:both +
+   will-change:transform) leaves a transform on the card, which makes
+   it the containing block for position:fixed descendants -- so the
+   fixed close button was offset from the CARD top (sheet-top) plus
+   --nav-h, landing mid-image. Product card now fades only (no
+   transform/will-change), so fixed means viewport again. */
+#productModal:not([hidden]) .modal-card{animation:productFadeIn .32s ease both!important;will-change:auto!important;transform:none!important}
+@keyframes productFadeIn{from{opacity:0}to{opacity:1}}
+#productModal .modal-close{position:fixed!important;top:calc(var(--nav-h) + 12px)!important;right:12px!important;left:auto!important;margin:0!important;z-index:95!important;transition:none!important}
+@media(min-width:761px){#productModal .modal-close{right:calc(max(0px,(100vw - 980px) / 2) + 12px)!important}}
+/* Compact nav with centred script brand */
+.nav{min-height:56px}
+.nav .logo.header-brand{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;display:block;padding:0 .25rem;max-width:min(62vw,520px);text-decoration:none}
+.nav .logo.header-brand::before{display:none!important;content:none!important}
+.header-brand-script{display:block;font-family:"Pinyon Script",cursive;font-size:clamp(1.55rem,6.2vw,2.35rem);line-height:1.15;color:#b92c5b;white-space:nowrap;text-align:center;text-shadow:1.5px 1.5px 0 rgba(255,181,158,.65)}
+@media(max-width:760px){.nav{min-height:54px}.header-brand-script{font-size:clamp(1.35rem,6.4vw,1.9rem)}}
+@media(max-width:380px){.header-brand-script{font-size:1.28rem}}
+/* Wishlist: small heart icon only */
+.detail-wish{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;border:1.5px solid rgba(231,84,128,.55);background:#fff;color:#d63d6e;cursor:pointer}
+.detail-wish svg{width:21px;height:21px;display:block}
+.detail-wish.active{background:#ffe0ea;color:#b92c5b}
+.detail-wish.active svg{fill:#e75480}
+:root{--nav-h:57px;--chrome-h:166px}
+@media(max-width:760px){:root{--nav-h:55px;--chrome-h:155px}}

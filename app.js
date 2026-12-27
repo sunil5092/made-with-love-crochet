@@ -92,7 +92,7 @@ const ABOUT_DEFAULTS = {
 };
 function aboutContent() {
   return {
-    photo: state.config.about_photo || '',
+    photo: state.config.about_photo || 'about-owner.webp',
     title: (state.config.about_title || '').trim() || ABOUT_DEFAULTS.title,
     story: (state.config.about_story || '').trim() || ABOUT_DEFAULTS.story,
   };
@@ -887,7 +887,7 @@ function openProduct(id) {
           </form>
           <p class="pincode-msg" id="pincodeMsg" aria-live="polite"></p>
         </div>
-        <button class="btn ghost wide detail-wish" id="detailWish">${state.wishlist.includes(p.id) ? 'Saved in wishlist' : 'Save to wishlist'}</button>
+        <button type="button" class="detail-wish${state.wishlist.includes(p.id) ? ' active' : ''}" id="detailWish" aria-pressed="${state.wishlist.includes(p.id)}" aria-label="${state.wishlist.includes(p.id) ? 'Saved in wishlist' : 'Save to wishlist'}" title="${state.wishlist.includes(p.id) ? 'Saved in wishlist' : 'Save to wishlist'}">${heartSvg}</button>
         <p class="fine">Free shipping over ${money(state.config.free_shipping_threshold_paise)}</p>
       </div>
       <div class="detail-return">
