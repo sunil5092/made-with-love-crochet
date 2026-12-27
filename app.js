@@ -190,6 +190,19 @@ function renderCounts() {
    search collapse away and the sheet rises to just under the nav. */
 let chromeTransitioning = false;
 let chromeTransitionTimer = null;
+let chromeMeasureRaf = null;
+/* Re-measure the header bottom every frame while the ticker/search
+   collapse or expand, so --product-close-top tracks the moving edge
+   even where ResizeObserver is unreliable (iOS Safari). */
+function measureChromeDuringTransition() {
+  if (chromeMeasureRaf) cancelAnimationFrame(chromeMeasureRaf);
+  const start = performance.now();
+  const tick = (now) => {
+    syncChromeHeight();
+    chromeMeasureRaf = now - start < 480 ? requestAnimationFrame(tick) : null;
+  };
+  chromeMeasureRaf = requestAnimationFrame(tick);
+}
 let productChromeRaf = null;
 let menuChromeRaf = null;
 /* Nav-only chrome reasons: product sheet and menu drawer both hide the
@@ -216,6 +229,12 @@ function syncChromeHeight() {
      used to add its UA margin). Once collapsed and settled, measure
      the real bottom; otherwise predict it as nav + border, since the
      ticker/search collapse to zero height/margin/padding in CSS. */
+  /* Product close × sits 12px below the header's ACTUAL bottom edge.
+     Measure the real rect every sync (open, collapse/expand, resize,
+     orientation, font load) instead of trusting --nav-h: while the
+     ticker/search are collapsing the bottom edge is moving, and a
+     predicted nav height left the × floating far below the header. */
+  root.setProperty('--product-close-top', `${header.getBoundingClientRect().bottom + 12}px`);
   const borderBottom = parseFloat(getComputedStyle(header).borderBottomWidth) || 0;
   const collapsedBottom = (chromeCollapsed && !chromeTransitioning)
     ? header.getBoundingClientRect().bottom
@@ -254,6 +273,8 @@ function applyChromeCollapse() {
     if (open) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden');
   });
   chromeTransitioning = true;
+  syncChromeHeight();
+  measureChromeDuringTransition();
   clearTimeout(chromeTransitionTimer);
   chromeTransitionTimer = setTimeout(() => {
     chromeTransitioning = false;
@@ -273,6 +294,7 @@ function setMenuChrome(open) {
 syncChromeHeight();
 window.addEventListener('resize', syncChromeHeight);
 window.addEventListener('orientationchange', syncChromeHeight);
+window.visualViewport?.addEventListener('resize', syncChromeHeight);
 if ('ResizeObserver' in window) new ResizeObserver(syncChromeHeight).observe($('.site-header'));
 document.fonts?.ready.then(syncChromeHeight).catch(() => {});
 
@@ -334,6 +356,13 @@ document.addEventListener('touchmove', (e) => {
 }, { passive: false });
 
 const LAYER_SELECTORS = ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal', '#policyModal', '#aboutModal'];
+/* The product × is a body-level button (see index.html), so its
+   visibility is synced with the product sheet explicitly. */
+function syncProductClose() {
+  const btn = $('#productClose');
+  if (btn) btn.hidden = $('#productModal').hidden;
+  syncChromeHeight(); /* fresh header-bottom measurement for its top */
+}
 function openLayer(el) {
   syncChromeHeight();
   lockScroll('layer'); /* before closeMenu so a menu->layer swap stays locked */
@@ -346,6 +375,8 @@ function openLayer(el) {
   if (!isProduct) setProductChrome(false); /* search/ticker return for other sheets */
   el.hidden = false; $('#scrim').hidden = false;
   document.body.classList.add('layer-open');
+  syncProductClose();
+  requestAnimationFrame(syncChromeHeight);
   if (isProduct && !document.body.classList.contains('product-open')) {
     /* Next frame, so the sheet top and the collapsing search animate
        together from the full chrome height up to the nav. */
@@ -363,6 +394,7 @@ function closeLayers() {
   closeMenu();
   LAYER_SELECTORS.forEach((s) => { $(s).hidden = true; });
   $('#scrim').hidden = true; document.body.classList.remove('layer-open');
+  syncProductClose();
   unlockAllScroll();
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeLayers(); });

@@ -2643,3 +2643,32 @@ body.menu-cats-open .menu-brand a{font-size:.72rem}
 .detail-wish.active svg{fill:#e75480}
 :root{--nav-h:57px;--chrome-h:166px}
 @media(max-width:760px){:root{--nav-h:55px;--chrome-h:155px}}
+
+/* ===== Trust badges in theme + product close × root fix =====
+   Trust: hot-pink line icons in pale-pink circles, deep-pink labels,
+   pink dividers (was dark-plum icons with no circle). */
+.trust-badges{border-top:1px solid #f2a9c0;border-bottom:1px solid #f2a9c0}
+.trust-badge{color:#b92c5b}
+.trust-badge+.trust-badge{border-left:1px solid #f2a9c0}
+.trust-icon{width:54px;height:54px;border-radius:50%;background:#ffe0ea;color:#d63d6e}
+.trust-icon svg{width:32px;height:32px}
+.trust-icon.made-in-india svg{width:42px;height:42px}
+@media(max-width:420px){
+  .trust-icon{width:46px;height:46px}
+  .trust-icon svg{width:28px;height:28px}
+  .trust-icon.made-in-india svg{width:36px;height:36px}
+}
+
+/* Product close ×: body-level button (moved out of #productModal in
+   index.html). Inside the modal, backdrop-filter:blur(3px) on .modal
+   made the modal the containing block for position:fixed descendants,
+   so top:nav+12 was measured from the sheet top -- landing the ×
+   ~a header-height too low, mid-image. Now viewport-fixed, with top
+   set from the measured header bottom (--product-close-top, app.js
+   syncChromeHeight: header rect bottom + 12, re-measured on open,
+   during collapse/expand, and on resize). */
+.product-close{position:fixed!important;top:var(--product-close-top,calc(var(--nav-h) + 12px))!important;
+  right:12px!important;left:auto!important;float:none!important;margin:0!important;
+  width:44px;height:44px;z-index:95!important;transition:none!important}
+.product-close[hidden]{display:none!important}
+@media(min-width:761px){.product-close{right:calc(max(0px,(100vw - 980px) / 2) + 12px)!important}}

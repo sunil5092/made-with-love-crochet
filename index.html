@@ -226,8 +226,13 @@ body{padding-top:166px}
   <p class="fine center">Secure payment by Razorpay. No COD.</p>
 </aside>
 <div class="modal" id="productModal" hidden role="dialog" aria-modal="false" aria-label="Product details">
-  <div class="modal-card wide-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="productDetail"></div></div>
+  <div class="modal-card wide-card"><div id="productDetail"></div></div>
 </div>
+<!-- Body-level on purpose: inside #productModal/.modal-card, the modal's
+     backdrop-filter (and the card animation) make an ancestor the
+     containing block for position:fixed, offsetting the × below the
+     header. As a direct child of <body> it is viewport-fixed. -->
+<button class="icon-btn modal-close product-close" id="productClose" type="button" data-close aria-label="Close product" hidden>×</button>
 <div class="modal" id="authModal" hidden role="dialog" aria-modal="false" aria-label="Account">
   <div class="modal-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="authBody"></div></div>
 </div>
