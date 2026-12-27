@@ -133,8 +133,6 @@ function renderHero() {
             <button type="button" class="hero-arch-slide" data-hero-product="${p.id}" data-hero-index="${i}"
               aria-roledescription="slide" aria-label="${i + 1} of ${items.length}: ${esc(p.name)}, ${money(p.price_paise)} — tap to view and add to bag">
               <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" ${i ? 'loading="lazy"' : ''} draggable="false">
-              ${p.featured ? '<span class="hero-arch-badge"><span aria-hidden="true">★</span> Featured</span>' : ''}
-              <span class="hero-arch-pill"><span class="hero-arch-name">${esc(p.name)}</span><span class="hero-arch-price">${money(p.price_paise)}</span></span>
             </button>`).join('')}
         </div>
         ${items.length > 1 ? `
