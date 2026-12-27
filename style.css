@@ -2441,3 +2441,7 @@ footer.site-footer{
   .footer-grid{grid-template-columns:1fr;gap:1.9rem}
   .footer-main img.footer-logo{width:72px!important;height:72px!important;max-width:72px!important}
 }
+body.product-open #productModal{top:calc(var(--nav-h) - 2px)!important}
+#productModal .modal-card{margin-top:0!important;padding-top:0!important}
+#productModal .ref-detail{margin-top:0!important;padding-top:0!important}
+#productModal .gallery-main-wrap{margin-top:0!important}
