@@ -7,14 +7,14 @@
   --shadow:0 14px 36px rgba(143,61,80,.14); --radius:18px;
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;color-scheme:light only;background:linear-gradient(160deg,#ffe3ec 0%,#ffdfe6 24%,#ffe9dd 52%,#fff6ec 78%,#fffaf1 100%)}
+html{scroll-behavior:smooth;color-scheme:light only;background:linear-gradient(155deg,#f0bcb8 0%,#eec3bd 22%,#f6d3c4 45%,#f9dfc9 68%,#fdf0dd 86%,#fff7ea 100%)}
 body{
   margin:0; color:var(--ink); font-family:Nunito,system-ui,sans-serif; line-height:1.55;
   background:
     radial-gradient(900px 520px at 12% -6%, rgba(255,183,197,.75), transparent 62%),
     radial-gradient(820px 520px at 92% 8%, rgba(255,205,170,.72), transparent 60%),
     radial-gradient(760px 620px at 50% 108%, rgba(255,214,190,.65), transparent 62%),
-    linear-gradient(160deg,#ffe3ec 0%,#ffdfe6 24%,#ffe9dd 52%,#fff6ec 78%,#fffaf1 100%);
+    linear-gradient(155deg,#f0bcb8 0%,#eec3bd 22%,#f6d3c4 45%,#f9dfc9 68%,#fdf0dd 86%,#fff7ea 100%);
   background-color:#ffe9ee; background-attachment:fixed; min-height:100vh; forced-color-adjust:none;
 }
 a{color:inherit} button{font:inherit;cursor:pointer} input,select,textarea{font:inherit}
@@ -673,3 +673,8 @@ body::after{background:radial-gradient(circle,rgba(222,150,105,.75),transparent 
   .love-word{-webkit-text-fill-color:#4a2a20;color:#4a2a20;background:none}
   .love-swash path{stroke-dashoffset:0;opacity:1}
 }
+
+/* Brand gradient background — dusty rose to terracotta peach to gift-tag cream, gently animated, never solid */
+body{background-size:180% 180%;animation:brandGradient 18s ease-in-out infinite alternate}
+@keyframes brandGradient{from{background-position:0% 0%}to{background-position:100% 100%}}
+@media (prefers-reduced-motion:reduce){body{animation:none}}
