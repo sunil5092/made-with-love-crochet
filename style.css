@@ -2315,3 +2315,45 @@ html,body{overflow-x:hidden}
   padding-inline:.5rem;
   max-width:100%;
 }
+
+/* Filter normal weight, centred social icons, WhatsApp DM */
+.filter-btn{font-weight:400}
+.filter-count{font-weight:600}
+.footer-ig,.footer-wa{
+  display:inline-flex!important;align-items:center;justify-content:center;
+  width:48px;height:48px;padding:0!important;line-height:0;flex:0 0 auto;
+  vertical-align:middle;
+}
+.footer-ig{border-radius:14px}
+.footer-ig svg,.footer-wa svg,.whatsapp-float svg{
+  display:block;margin:auto;flex:none;
+}
+.footer-ig svg{width:27px;height:27px}
+.footer-wa{
+  border-radius:14px;background:#25d366;color:#fff!important;
+  box-shadow:0 8px 20px rgba(37,211,102,.35);
+}
+.footer-wa svg{width:28px;height:28px}
+.footer-wa:hover{color:#fff!important}
+.whatsapp-float{
+  position:fixed;right:1.1rem;bottom:1.1rem;z-index:44;
+  display:inline-flex;align-items:center;justify-content:center;
+  width:56px;height:56px;border-radius:50%;line-height:0;
+  background:#25d366;color:#fff;
+  box-shadow:0 10px 26px rgba(18,140,74,.38);
+  transition:transform .28s var(--ease-smooth),opacity .25s ease;
+}
+.whatsapp-float svg{width:31px;height:31px}
+.whatsapp-float:hover{transform:translateY(-2px) scale(1.03)}
+.whatsapp-float:active{transform:scale(.95)}
+.whatsapp-float:focus-visible,.footer-wa:focus-visible{outline:3px solid #128c4a;outline-offset:3px}
+body.layer-open .whatsapp-float{opacity:0;pointer-events:none;transform:translateY(12px)}
+@media(max-width:760px){
+  .whatsapp-float{
+    right:.95rem;
+    bottom:calc(82px + env(safe-area-inset-bottom,0px));
+    width:54px;height:54px;
+  }
+  .whatsapp-float svg{width:30px;height:30px}
+}
+@media(prefers-reduced-motion:reduce){.whatsapp-float{transition:none}}

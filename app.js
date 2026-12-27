@@ -4,7 +4,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const DEFAULT_CATEGORIES = ['Amigurumi & Plushies','Bags & Totes','Flowers & Bouquets','Wearables','Baby & Kids','Home Decor','Accessories'];
 let CATEGORIES = [...DEFAULT_CATEGORIES]; // replaced by /api/categories on load
 const state = {
-  products: [], categories: [], config: { payments_configured: false, free_shipping_threshold_paise: 99900, shipping_fee_paise: 7900 },
+  products: [], categories: [], config: { payments_configured: false, free_shipping_threshold_paise: 99900, shipping_fee_paise: 7900, whatsapp_number: '' },
   category: 'All', query: '', sort: 'featured', wishlistOnly: false,
   filters: { priceMin: null, priceMax: null, categories: [], inStock: false, featured: false, discount: false },
   shippingRates: [], deliveryState: localStorage.getItem('mwl_delivery_state') || '',
@@ -31,6 +31,23 @@ function toast(message) {
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3400);
 }
+function whatsappNumber() {
+  const digits = String(state.config?.whatsapp_number || '').replace(/\D/g, '');
+  return /^\d{10,15}$/.test(digits) ? digits : '';
+}
+function renderWhatsAppLinks() {
+  const number = whatsappNumber();
+  const href = number
+    ? `https://wa.me/${number}?text=${encodeURIComponent("Hi Made With Love Crochet! I'd like to ask about a handmade piece.")}`
+    : '#';
+  $$('[data-whatsapp]').forEach((link) => { link.href = href; });
+}
+document.addEventListener('click', (e) => {
+  const link = e.target.closest?.('[data-whatsapp]');
+  if (!link || whatsappNumber()) return;
+  e.preventDefault();
+  toast('WhatsApp coming soon');
+});
 function saveCart() { localStorage.setItem('mwl_cart', JSON.stringify(state.cart)); renderCart(); }
 function saveWishlist() { localStorage.setItem('mwl_wishlist', JSON.stringify(state.wishlist)); renderCounts(); }
 function productById(id) { return state.products.find((p) => p.id === Number(id)); }
@@ -416,9 +433,6 @@ function visibleProducts(filters = state.filters) {
 }
 function renderProducts() {
   const items = visibleProducts();
-  $('#shopMeta').textContent = state.wishlistOnly
-    ? `${items.length} wishlist piece${items.length === 1 ? '' : 's'}`
-    : `${items.length} handmade piece${items.length === 1 ? '' : 's'}${state.filters.categories.length === 1 ? ' in ' + state.filters.categories[0] : ''}${activeFilterCount() ? ' · filtered' : ''}`;
   $('#emptyState').hidden = items.length > 0;
   $('#emptyState').textContent = activeFilterCount() || state.query
     ? 'No pieces match those filters yet. Try clearing a filter or another search word.'
@@ -434,7 +448,6 @@ function renderProducts() {
           ${p.images[1] ? `<img class="media-swap" src="${esc(p.images[1].url)}" alt="" aria-hidden="true" loading="lazy">` : ''}
           <span class="card-badges">
             ${discount ? `<span class="badge">${discount}% off</span>` : ''}
-            ${p.featured ? '<span class="badge featured-badge">★ Featured</span>' : ''}
           </span>
         </button>
         <button class="wish ${state.wishlist.includes(p.id) ? 'active' : ''}" data-wish="${p.id}" aria-pressed="${state.wishlist.includes(p.id)}" aria-label="Toggle wishlist for ${esc(p.name)}">${heartSvg}</button>
@@ -1913,6 +1926,8 @@ function renderAdminSettings(data) {
     <form id="settingsForm" class="form-grid">
       <label class="field">Store name<input name="store_name" value="${esc(s.store_name || '')}"></label>
       <label class="field">Instagram URL<input name="instagram_url" value="${esc(s.instagram_url || '')}"></label>
+      <label class="field">WhatsApp number<input name="whatsapp_number" type="tel" inputmode="tel" autocomplete="tel" value="${esc(s.whatsapp_number || '')}" placeholder="+91 98765 43210">
+        <small class="fine">With country code. Customers tap the WhatsApp icon to DM you. Leave blank to hide the link (icon shows “coming soon”).</small></label>
       <label class="field full">Razorpay Key ID (public — rzp_test_… / rzp_live_…)
         <input name="razorpay_key_id" value="${esc(s.razorpay_key_id || '')}" placeholder="rzp_live_…"></label>
       <label class="field">Free shipping over (₹)<input name="free_shipping" inputmode="decimal" value="${Number(s.free_shipping_threshold_paise || 99900) / 100}"></label>
@@ -1930,7 +1945,7 @@ function renderAdminSettings(data) {
     const f = Object.fromEntries(new FormData(e.target).entries());
     try {
       await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
-        store_name: f.store_name, instagram_url: f.instagram_url, razorpay_key_id: f.razorpay_key_id,
+        store_name: f.store_name, instagram_url: f.instagram_url, whatsapp_number: f.whatsapp_number, razorpay_key_id: f.razorpay_key_id,
         free_shipping_threshold_paise: String(Math.round(Number(f.free_shipping) * 100)),
         shipping_fee_paise: String(Math.round(Number(f.shipping_fee) * 100)),
         return_policy: f.return_policy,
@@ -2086,6 +2101,7 @@ async function loadConfig() {
   try {
     state.config = await api('/api/config');
     $('#topFree').textContent = money(state.config.free_shipping_threshold_paise);
+    renderWhatsAppLinks();
   } catch { /* keep defaults; checkout will show setup state */ }
   try {
     const data = await api('/api/shipping');
@@ -2152,7 +2168,6 @@ async function loadProducts() {
   try { await loadProducts(); }
   catch (e) {
     if (!hadCache) {
-      $('#shopMeta').textContent = 'The shop database is being connected. Please refresh in a minute.';
       $('#productGrid').innerHTML = `<p class="form-error">${esc(e.message)}</p>`;
     }
   }

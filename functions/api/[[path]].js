@@ -741,6 +741,8 @@ export async function onRequest(context) {
         shipping_days_min: Math.max(1, Math.floor(Number(cfg.settings.shipping_days_min || 4)) || 4),
         shipping_days_max: Math.max(1, Math.floor(Number(cfg.settings.shipping_days_max || 7)) || 7),
         return_policy: cfg.settings.return_policy || DEFAULT_RETURN_POLICY,
+        whatsapp_number: /^\d{10,15}$/.test(String(cfg.settings.whatsapp_number || '').replace(/\D/g, ''))
+          ? String(cfg.settings.whatsapp_number).replace(/\D/g, '') : '',
       });
     }
 
@@ -1361,14 +1363,20 @@ export async function onRequest(context) {
 
       if (method === 'PUT' && route === 'admin/settings') {
         const body = await readJson(request);
-        const allowed = ['store_name', 'instagram_url', 'razorpay_key_id',
+        const allowed = ['store_name', 'instagram_url', 'whatsapp_number', 'razorpay_key_id',
           'free_shipping_threshold_paise', 'shipping_fee_paise',
           'shipping_days_min', 'shipping_days_max', 'return_policy'];
         for (const key of allowed) {
           if (key in body) {
-            const value = clean(body[key], key === 'return_policy' ? 2000 : 300);
+            let value = clean(body[key], key === 'return_policy' ? 2000 : 300);
             if (key === 'instagram_url' && value && !/^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9_./-]*$/.test(value)) {
               return err('Instagram link must be an https://instagram.com/… URL.');
+            }
+            if (key === 'whatsapp_number') {
+              value = value.replace(/\D/g, '');
+              if (value && !/^\d{10,15}$/.test(value)) {
+                return err('WhatsApp number must be 10–15 digits including country code, e.g. +91 98765 43210.');
+              }
             }
             if ((key === 'free_shipping_threshold_paise' || key === 'shipping_fee_paise') &&
                 value && (!/^\d+$/.test(value) || Number(value) > 10000000)) {
