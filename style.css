@@ -2072,3 +2072,5 @@ footer em,.footer .love-word{color:#8f1d47!important}
 @media(prefers-reduced-motion:reduce){
   .filter-panel,.filter-backdrop,.filter-btn,.filter-preset,.filter-close,.filter-clear,.filter-apply{transition:none}
 }
+.detail-desc{white-space:pre-line}
+.field textarea[name="description"]{min-height:150px;line-height:1.55}

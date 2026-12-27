@@ -1526,8 +1526,8 @@ function openProductEditor(product) {
       <label class="field">Visible in shop<select name="active">
         <option value="1" ${p.active ? 'selected' : ''}>Yes, visible</option>
         <option value="" ${p.active ? '' : 'selected'}>Hidden for now</option></select></label>
-      <label class="field full">Description<textarea name="description"
-        placeholder="Size, colours, making time, custom options…">${esc(p.description)}</textarea></label>
+      <label class="field full">Product description<textarea name="description" rows="7" maxlength="2000"
+        placeholder="Write about this product: size, yarn/material, colours, making time, custom options, care instructions…">${esc(p.description)}</textarea><small class="fine">Shown on the product page under the price. Press Enter for new lines.</small></label>
       <div class="field full">
         <span>Colours (optional)</span>
         <small class="fine">Add colour choices customers can pick, e.g. Blue daisy. Leave empty if the product has no colour options.</small>
