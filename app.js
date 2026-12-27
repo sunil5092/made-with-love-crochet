@@ -6,6 +6,7 @@ let CATEGORIES = [...DEFAULT_CATEGORIES]; // replaced by /api/categories on load
 const state = {
   products: [], categories: [], config: { payments_configured: false, free_shipping_threshold_paise: 99900, shipping_fee_paise: 7900 },
   category: 'All', query: '', sort: 'featured', wishlistOnly: false,
+  filters: { priceMin: null, priceMax: null, categories: [], inStock: false, featured: false, discount: false },
   shippingRates: [], deliveryState: localStorage.getItem('mwl_delivery_state') || '',
   cart: JSON.parse(localStorage.getItem('mwl_cart') || '[]'),
   wishlist: JSON.parse(localStorage.getItem('mwl_wishlist') || '[]'),
@@ -88,6 +89,7 @@ function renderCounts() {
 function openLayer(el) { el.hidden = false; $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; document.body.classList.add('layer-open'); }
 function closeLayers() {
   clearInterval(window.__mwlGalleryTimer);
+  closeFilterPanel({ returnFocus: false });
   closeMenu();
   ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal'].forEach((s) => { $(s).hidden = true; });
   $('#scrim').hidden = true; document.body.style.overflow = ''; document.body.classList.remove('layer-open');
@@ -252,23 +254,33 @@ function renderHero() {
 }
 function renderCategories() {
   const grid = $('#categoryGrid');
-  const allActive = state.category === 'All';
+  const picked = state.filters.categories;
+  const allActive = !picked.length;
   const chip = (cat, label, active) => `<button class="category-chip small${active ? ' active' : ''}" data-category="${esc(cat)}" aria-pressed="${active}">${esc(label)}</button>`;
-  grid.innerHTML = chip('All', 'All', allActive) + CATEGORIES.map((cat) => chip(cat, cat, state.category === cat)).join('');
+  grid.innerHTML = chip('All', 'All', allActive) + CATEGORIES.map((cat) => chip(cat, cat, picked.includes(cat))).join('');
   $$('#categoryGrid [data-category]').forEach((btn) => btn.addEventListener('click', () => {
     setCategory(btn.dataset.category);
     document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   }));
   $('#categoryChips').innerHTML = ['All', ...CATEGORIES].map((cat) =>
-    `<button class="chip ${state.category === cat ? 'active' : ''}" data-chip="${esc(cat)}">${esc(cat)}</button>`).join('');
+    `<button class="chip ${(cat === 'All' ? allActive : picked.includes(cat)) ? 'active' : ''}" data-chip="${esc(cat)}">${esc(cat)}</button>`).join('');
   $$('#categoryChips [data-chip]').forEach((btn) => btn.addEventListener('click', () => setCategory(btn.dataset.chip)));
 }
-function setCategory(cat) { state.category = cat; state.wishlistOnly = false; renderCategories(); renderProducts(); }
+function setCategory(cat) {
+  state.category = cat; state.wishlistOnly = false;
+  state.filters.categories = cat === 'All' ? [] : [cat];
+  renderCategories(); renderProducts(); updateFilterBadge();
+}
 
-function visibleProducts() {
+function visibleProducts(filters = state.filters) {
   let items = [...state.products];
   if (state.wishlistOnly) items = items.filter((p) => state.wishlist.includes(p.id));
-  if (state.category !== 'All') items = items.filter((p) => p.category === state.category);
+  if (filters.categories.length) items = items.filter((p) => filters.categories.includes(p.category));
+  if (filters.priceMin != null) items = items.filter((p) => p.price_paise >= filters.priceMin);
+  if (filters.priceMax != null) items = items.filter((p) => p.price_paise <= filters.priceMax);
+  if (filters.inStock) items = items.filter((p) => p.stock > 0);
+  if (filters.featured) items = items.filter((p) => p.featured);
+  if (filters.discount) items = items.filter((p) => p.compare_at_paise && p.compare_at_paise > p.price_paise);
   if (state.query) {
     const q = state.query.toLowerCase();
     items = items.filter((p) => `${p.name} ${p.category} ${p.description}`.toLowerCase().includes(q));
@@ -282,8 +294,11 @@ function renderProducts() {
   const items = visibleProducts();
   $('#shopMeta').textContent = state.wishlistOnly
     ? `${items.length} wishlist piece${items.length === 1 ? '' : 's'}`
-    : `${items.length} handmade piece${items.length === 1 ? '' : 's'}${state.category !== 'All' ? ' in ' + state.category : ''}`;
+    : `${items.length} handmade piece${items.length === 1 ? '' : 's'}${state.filters.categories.length === 1 ? ' in ' + state.filters.categories[0] : ''}${activeFilterCount() ? ' · filtered' : ''}`;
   $('#emptyState').hidden = items.length > 0;
+  $('#emptyState').textContent = activeFilterCount() || state.query
+    ? 'No pieces match those filters yet. Try clearing a filter or another search word.'
+    : 'No pieces here yet.';
   $('#productGrid').innerHTML = items.map((p, pi) => {
     const discount = p.compare_at_paise && p.compare_at_paise > p.price_paise
       ? Math.round((1 - p.price_paise / p.compare_at_paise) * 100) : 0;
@@ -297,7 +312,6 @@ function renderProducts() {
             ${discount ? `<span class="badge">${discount}% off</span>` : ''}
             ${p.featured ? '<span class="badge featured-badge">★ Featured</span>' : ''}
           </span>
-          ${p.images.length > 1 ? `<span class="photo-count">${p.images.length} photos</span>` : ''}
         </button>
         <button class="wish ${state.wishlist.includes(p.id) ? 'active' : ''}" data-wish="${p.id}" aria-pressed="${state.wishlist.includes(p.id)}" aria-label="Toggle wishlist for ${esc(p.name)}">${heartSvg}</button>
       </div>
@@ -319,6 +333,125 @@ function renderProducts() {
   $$('#productGrid [data-buy]').forEach((b) => b.addEventListener('click', () => addToCart(Number(b.dataset.buy), 1, b, { buyNow: true })));
   $$('#productGrid [data-wish]').forEach((b) => b.addEventListener('click', () => toggleWishlist(Number(b.dataset.wish), b)));
 }
+
+/* ---- Shop filters (price / categories / availability) ---- */
+const PRICE_PRESETS = [
+  { label: 'All prices', min: null, max: null },
+  { label: 'Under ₹500', min: null, max: 49900 },
+  { label: '₹500–₹999', min: 50000, max: 99900 },
+  { label: '₹1,000–₹1,499', min: 100000, max: 149900 },
+  { label: '₹1,500+', min: 150000, max: null },
+];
+const blankFilters = () => ({ priceMin: null, priceMax: null, categories: [], inStock: false, featured: false, discount: false });
+let draftFilters = blankFilters();
+let filterCloseTimer = null;
+function activeFilterCount(f = state.filters) {
+  return (f.priceMin != null || f.priceMax != null ? 1 : 0) + f.categories.length
+    + (f.inStock ? 1 : 0) + (f.featured ? 1 : 0) + (f.discount ? 1 : 0);
+}
+function updateFilterBadge() {
+  const badge = $('#filterCount'); if (!badge) return;
+  const n = activeFilterCount();
+  badge.textContent = n; badge.hidden = !n;
+  $('#filterBtn')?.classList.toggle('has-filters', !!n);
+}
+function normalizedDraft() {
+  const f = { ...draftFilters, categories: [...draftFilters.categories] };
+  if (f.priceMin != null && f.priceMax != null && f.priceMin > f.priceMax) [f.priceMin, f.priceMax] = [f.priceMax, f.priceMin];
+  return f;
+}
+function updateFilterApplyLabel() {
+  const n = visibleProducts(normalizedDraft()).length;
+  $('#filterApply').textContent = `Show ${n} result${n === 1 ? '' : 's'}`;
+  $$('#filterPricePresets [data-preset]').forEach((btn) => {
+    const preset = PRICE_PRESETS[Number(btn.dataset.preset)];
+    const on = preset.min === draftFilters.priceMin && preset.max === draftFilters.priceMax;
+    btn.classList.toggle('active', on); btn.setAttribute('aria-pressed', on);
+  });
+}
+function renderFilterPanel() {
+  $('#filterPricePresets').innerHTML = PRICE_PRESETS.map((preset, i) =>
+    `<button type="button" class="filter-preset" data-preset="${i}" aria-pressed="false">${esc(preset.label)}</button>`).join('');
+  $$('#filterPricePresets [data-preset]').forEach((btn) => btn.addEventListener('click', () => {
+    const preset = PRICE_PRESETS[Number(btn.dataset.preset)];
+    draftFilters.priceMin = preset.min; draftFilters.priceMax = preset.max;
+    $('#filterPriceMin').value = preset.min == null ? '' : preset.min / 100;
+    $('#filterPriceMax').value = preset.max == null ? '' : preset.max / 100;
+    updateFilterApplyLabel();
+  }));
+  $('#filterPriceMin').value = draftFilters.priceMin == null ? '' : draftFilters.priceMin / 100;
+  $('#filterPriceMax').value = draftFilters.priceMax == null ? '' : draftFilters.priceMax / 100;
+  const countFor = (cat) => state.products.filter((prod) => prod.category === cat).length;
+  $('#filterCategories').innerHTML = CATEGORIES.map((cat) => `
+    <label class="filter-check">
+      <input type="checkbox" data-filter-cat="${esc(cat)}" ${draftFilters.categories.includes(cat) ? 'checked' : ''}>
+      <span>${esc(cat)}</span><small>${countFor(cat)}</small>
+    </label>`).join('') || '<p class="fine">No categories yet.</p>';
+  $$('#filterCategories [data-filter-cat]').forEach((box) => box.addEventListener('change', () => {
+    const cat = box.dataset.filterCat;
+    draftFilters.categories = box.checked
+      ? [...new Set([...draftFilters.categories, cat])]
+      : draftFilters.categories.filter((c) => c !== cat);
+    updateFilterApplyLabel();
+  }));
+  $('#filterInStock').checked = draftFilters.inStock;
+  $('#filterFeatured').checked = draftFilters.featured;
+  $('#filterDiscount').checked = draftFilters.discount;
+  updateFilterApplyLabel();
+}
+function openFilterPanel() {
+  draftFilters = { ...state.filters, categories: [...state.filters.categories] };
+  renderFilterPanel();
+  clearTimeout(filterCloseTimer);
+  const panel = $('#filterPanel'); const backdrop = $('#filterBackdrop');
+  panel.hidden = false; backdrop.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    panel.classList.add('open'); backdrop.classList.add('open');
+  }));
+  document.body.classList.add('filter-open');
+  $('#filterBtn').setAttribute('aria-expanded', 'true');
+  $('#filterClose').focus();
+}
+function closeFilterPanel({ returnFocus = true } = {}) {
+  const panel = $('#filterPanel'); if (!panel || panel.hidden) return;
+  panel.classList.remove('open');
+  $('#filterBackdrop')?.classList.remove('open');
+  document.body.classList.remove('filter-open');
+  $('#filterBtn')?.setAttribute('aria-expanded', 'false');
+  clearTimeout(filterCloseTimer);
+  filterCloseTimer = setTimeout(() => { panel.hidden = true; $('#filterBackdrop').hidden = true; }, reducedMotion ? 0 : 320);
+  if (returnFocus) $('#filterBtn')?.focus();
+}
+function initFilters() {
+  const btn = $('#filterBtn'); if (!btn) return;
+  btn.addEventListener('click', () => ($('#filterPanel').hidden ? openFilterPanel() : closeFilterPanel()));
+  $('#filterClose').addEventListener('click', () => closeFilterPanel());
+  $('#filterBackdrop').addEventListener('click', () => closeFilterPanel());
+  const priceInput = (id, key) => $(id).addEventListener('input', (e) => {
+    const v = e.target.value === '' ? null : Math.max(0, Math.round(Number(e.target.value) * 100));
+    draftFilters[key] = Number.isFinite(v) ? v : null;
+    updateFilterApplyLabel();
+  });
+  priceInput('#filterPriceMin', 'priceMin');
+  priceInput('#filterPriceMax', 'priceMax');
+  [['#filterInStock', 'inStock'], ['#filterFeatured', 'featured'], ['#filterDiscount', 'discount']]
+    .forEach(([id, key]) => $(id).addEventListener('change', (e) => { draftFilters[key] = e.target.checked; updateFilterApplyLabel(); }));
+  $('#filterClear').addEventListener('click', () => {
+    draftFilters = blankFilters();
+    state.filters = blankFilters();
+    state.category = 'All';
+    renderFilterPanel(); renderCategories(); renderProducts(); updateFilterBadge();
+  });
+  $('#filterApply').addEventListener('click', () => {
+    state.filters = normalizedDraft();
+    state.category = state.filters.categories.length === 1 ? state.filters.categories[0] : 'All';
+    state.wishlistOnly = false;
+    renderCategories(); renderProducts(); updateFilterBadge();
+    closeFilterPanel();
+  });
+  updateFilterBadge();
+}
+
 function toggleWishlist(id, btn) {
   if (btn) { btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop'); }
   state.wishlist = state.wishlist.includes(id) ? state.wishlist.filter((x) => x !== id) : [...state.wishlist, id];
@@ -1807,6 +1940,7 @@ $('#ownerLink').addEventListener('click', showAdmin);
   form?.addEventListener('submit', (e) => { e.preventDefault(); scrollToShop(); input.blur(); });
 })();
 $('#sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; renderProducts(); });
+initFilters();
 $('#trackForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const payload = Object.fromEntries(new FormData(e.target).entries());
