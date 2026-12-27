@@ -687,7 +687,7 @@ function openProduct(id) {
       <div class="detail-gallery">
         <div class="gallery-main-wrap" id="galleryWrap" ${p.images.length > 1 ? 'role="region" aria-roledescription="carousel" aria-label="Product photos"' : ''}>
           <div class="gallery-track" id="galleryTrack">
-            ${(p.images.length ? p.images : [{url:'',alt:p.name}]).map((img,i)=>`<div class="gallery-slide" aria-hidden="${i!==index}"><img class="gallery-main" src="${esc(img.url||'')}" alt="${esc(img.alt||p.name)}" draggable="false"></div>`).join('')}
+            ${(p.images.length ? p.images : [{url:'',alt:p.name}]).map((img,i)=>`<div class="gallery-slide" aria-hidden="${i!==index}"><img class="gallery-main" draggable="false" src="${esc(img.url||'')}" alt="${esc(img.alt||p.name)}" draggable="false"></div>`).join('')}
           </div>
           ${p.images.length > 1 ? `<span class="gallery-dots">${p.images.map((img, i) =>
             `<button data-dot="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1} of ${p.images.length}" aria-current="${i === index}"></button>`).join('')}</span>` : ''}

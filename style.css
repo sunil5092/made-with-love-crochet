@@ -2256,3 +2256,6 @@ body.scroll-locked{padding-top:var(--locked-chrome-h,var(--chrome-h))}
 #productModal .detail-buybar{display:grid;grid-template-columns:1fr;gap:.6rem}
 #productModal .detail-buybar .detail-action{width:100%}
 html,body{overflow-x:hidden}
+#productModal .modal-card{overscroll-behavior:none!important}
+#productModal img{-webkit-user-drag:none;user-select:none;-webkit-touch-callout:none}
+#productModal .gallery-main-wrap{touch-action:pan-y}
