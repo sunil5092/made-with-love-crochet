@@ -1891,3 +1891,4 @@ footer em,.footer .love-word{color:#8f1d47!important}
 #menuCatsToggle .menu-chev{transition:transform .35s cubic-bezier(.22,.9,.28,1)}
 #menuCatsToggle.cats-open .menu-chev{transform:rotate(90deg)}
 @media(prefers-reduced-motion:reduce){.menu-cats,.menu-cat-arch,#menuCatsToggle .menu-chev{transition:none}}
+.hero-arch-arrow{display:none!important}
