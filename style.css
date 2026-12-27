@@ -400,3 +400,160 @@ button.stat-card:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
 .addr-list li small{font-size:.76rem;color:var(--dim);font-weight:700}
 .addr-list li:hover,.addr-list li.active{background:linear-gradient(90deg,#ffe3ec,#ffe9dd)}
 @media (prefers-reduced-motion:reduce){.addr-list li{transition:none}}
+
+/* ===== Mobile-first redesign (≤760px; desktop untouched) ===== */
+.mobile-nav{display:none}
+@media (max-width:760px){
+  html,body{overflow-x:hidden}
+  body{font-size:16px;padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+  main{padding:0 .95rem 2rem}
+  img{max-width:100%}
+
+  /* Announcement + slim sticky header */
+  .topbar{font-size:.74rem;padding:.38rem .6rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav{gap:.5rem;padding:.5rem .8rem}
+  .logo{font-size:1rem;gap:.45rem;min-width:0}
+  .logo-heart{width:38px;height:38px;flex-basis:38px}
+  .logo-heart svg{width:20px;height:20px}
+  .nav-actions{margin-left:auto;gap:.35rem}
+  .nav-actions .icon-btn{width:44px;height:44px;min-width:44px}
+  .nav-actions a.icon-btn{display:none} /* Instagram lives in footer + hero CTA on mobile */
+
+  /* Compact hero: copy + shaped collage in first screen */
+  .hero{grid-template-columns:1fr;gap:1.1rem;padding:1.15rem 0 1.3rem}
+  .eyebrow{font-size:.68rem;margin-bottom:.45rem}
+  .hero h1{font-size:2.35rem;line-height:1.08}
+  .hero-sub{font-size:.98rem;line-height:1.5;margin:.55rem 0 0}
+  .hero-cta{margin:.95rem 0 .7rem;gap:.55rem}
+  .hero-cta .btn{flex:1 1 0;padding:.85rem .6rem;font-size:.95rem;min-height:48px;white-space:nowrap}
+  .trust-row{gap:.45rem .9rem;font-size:.8rem;margin-top:.2rem}
+  .hero-art{grid-template-columns:1.15fr .85fr;gap:.7rem;max-width:430px;margin:0 auto;width:100%}
+  .hero-art figure{padding:.4rem}
+  .hero-art figure:nth-child(1) img{aspect-ratio:3/3.4}
+  .hero-art figure:nth-child(2) img{aspect-ratio:1/1}
+  .hero-art figure:nth-child(3){grid-column:2}
+  .hero-art figcaption{font-size:.7rem;padding:.24rem .55rem;bottom:.5rem;max-width:94%}
+  .hero-art .float-card{animation-duration:6.5s}
+
+  /* Marquee + sections */
+  .marquee{margin:0 -.95rem;padding:.6rem 0;border-radius:0}
+  .marquee-track{font-size:1rem}
+  .section{padding:1.5rem 0}
+  .section-head{margin-bottom:.85rem}
+  .section-head h2{font-size:1.75rem}
+  .section-head p{font-size:.92rem}
+
+  /* Categories: swipeable photo row */
+  .category-grid{display:flex;gap:.75rem;overflow-x:auto;padding:.15rem .95rem .7rem;margin:0 -.95rem;
+    scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .category-grid::-webkit-scrollbar{display:none}
+  .category-tile{flex:0 0 42%;scroll-snap-align:start;border-radius:18px}
+  .category-tile img{height:118px}
+  .category-tile .cat-body{padding:.65rem .75rem .8rem}
+  .category-tile.all{flex-basis:42%;min-height:0}
+  .category-tile.all strong{font-size:1.15rem}
+
+  /* Toolbar: prominent search, scrollable chips */
+  .toolbar{gap:.6rem}
+  .search{flex:1 1 100%;padding:.3rem .95rem;min-height:48px}
+  .search input{font-size:16px;padding:.55rem 0}
+  .chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:.35rem;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;padding:.6rem 1rem;min-height:44px}
+  .toolbar select{flex:1 1 100%;min-height:48px;font-size:16px}
+
+  /* Products: 2-col, big photos, 44px add */
+  .product-grid{gap:.7rem}
+  .product-card{border-radius:18px}
+  .product-media img{aspect-ratio:4/4.4}
+  .product-body{padding:.65rem .7rem .8rem;gap:.22rem}
+  .product-cat{font-size:.64rem}
+  .product-name{font-size:.94rem}
+  .price{font-size:1.02rem}
+  .wish{width:44px;height:44px;right:.45rem;top:.45rem}
+  .add-btn{min-height:44px;padding:.7rem .5rem;font-size:.92rem;width:100%}
+  .badge{font-size:.66rem;left:.45rem;top:.45rem}
+
+  /* Story / tracking / footer */
+  .story{gap:1rem}
+  .story p{font-size:1rem}
+  .story-card{padding:1.2rem}
+  .story-card .script{font-size:2.4rem}
+  .track-form{flex-direction:column}
+  .track-form input,.track-form .btn{min-height:50px;font-size:16px;width:100%}
+  footer{padding:1.6rem .95rem 2rem;gap:.8rem}
+  .footer-links{gap:.4rem 1.2rem}
+  .footer-links a,.footer-links button{padding:.55rem 0;min-height:44px;display:inline-flex;align-items:center}
+
+  /* Bottom navigation */
+  .mobile-nav{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(4,1fr);
+    background:rgba(255,248,250,.94);backdrop-filter:blur(14px);border-top:1px solid var(--line);
+    padding:.3rem .4rem calc(.3rem + env(safe-area-inset-bottom,0px));
+    transition:transform .3s ease,opacity .3s ease}
+  .mobile-nav a,.mobile-nav button{position:relative;display:grid;justify-items:center;gap:.1rem;
+    padding:.42rem 0 .3rem;min-height:52px;border:0;background:none;text-decoration:none;
+    color:#7d5a52;font-size:.7rem;font-weight:900;border-radius:14px}
+  .mobile-nav svg{width:23px;height:23px}
+  .mobile-nav .active{color:var(--rose-deep);background:linear-gradient(135deg,#ffe3ec,#ffe9dd)}
+  .mobile-nav a:active,.mobile-nav button:active{transform:scale(.94)}
+  .mobile-nav .count{top:2px;right:calc(50% - 24px);background:linear-gradient(135deg,var(--rose),var(--terracotta))}
+  body.layer-open .mobile-nav{transform:translateY(110%);opacity:0;pointer-events:none}
+  .toast{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+
+  /* Drawer + modals: full-screen sheets, 16px inputs */
+  .drawer{width:100vw;padding:1rem .95rem calc(1rem + env(safe-area-inset-bottom,0px))}
+  .drawer .btn.wide{position:sticky;bottom:0;min-height:54px;font-size:1.02rem;
+    box-shadow:0 -8px 24px rgba(255,240,244,.9),0 12px 26px rgba(164,74,94,.3)}
+  .modal{padding:0;place-items:end stretch}
+  .modal-card,.modal-card.wide-card{width:100vw;max-height:96dvh;border-radius:26px 26px 0 0;
+    padding:1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom,0px))}
+  .modal-close{width:44px;height:44px;right:.7rem;top:.7rem}
+  .detail{gap:1rem}
+  .form-grid{gap:.7rem}
+  input,select,textarea{font-size:16px!important}
+  .form-grid input,.form-grid select,.form-grid textarea{min-height:50px}
+  .addr-list{max-height:210px}
+  .addr-list li{padding:.7rem;min-height:48px}
+  .qty button{width:40px;height:40px}
+  .cart-item{grid-template-columns:60px 1fr auto;gap:.65rem}
+  .cart-item img{width:60px;height:60px}
+
+  /* Owner dashboard mobile */
+  .admin-section{padding-top:1.1rem}
+  .admin-head{gap:.7rem}
+  .admin-hello h2{font-size:1.65rem}
+  .stat-grid{gap:.65rem}
+  .stat-card{padding:.85rem .9rem;border-radius:18px;min-height:104px}
+  .stat-card strong{font-size:1.55rem}
+  .admin-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .admin-tabs::-webkit-scrollbar{display:none}
+  .admin-tabs button{flex:0 0 auto;min-height:46px;padding:.62rem 1rem}
+  .admin-panel{padding:1rem .85rem;border-radius:18px}
+  .admin-product>img{width:78px;height:78px;flex-basis:78px}
+  .admin-product-actions .small-btn{min-height:44px;padding:.55rem 1rem}
+  .small-btn{min-height:40px}
+  .photo-drop{padding:1.9rem 1rem;min-height:150px}
+  .photo-remove{width:40px;height:40px}
+  .photo-thumb figcaption button{min-height:40px;padding:.45rem .7rem}
+  .editor-actions{position:sticky;bottom:0;background:linear-gradient(180deg,transparent,#fffaf2 30%);
+    padding:.8rem 0 calc(.4rem + env(safe-area-inset-bottom,0px))}
+  .editor-actions .btn{min-height:52px}
+  .admin-status{max-width:none;width:100%;min-height:50px}
+
+  /* Touch feedback instead of hover */
+  .product-card:hover,.category-tile:hover,.btn:hover,.add-btn:hover{transform:none;box-shadow:0 8px 24px rgba(143,61,80,.10)}
+  .product-card:active,.category-tile:active{transform:scale(.98)}
+  .chip:active,.small-btn:active,.stat-card:active{transform:scale(.96)}
+}
+@media (max-width:420px){
+  .hero h1{font-size:2.05rem}
+  .hero-art{max-width:100%}
+  .hero-art figcaption{font-size:.64rem}
+  .category-tile{flex-basis:46%}
+  .product-name{font-size:.9rem}
+  .logo{font-size:.92rem}
+  .stat-card strong{font-size:1.4rem}
+}
+@media (max-width:760px) and (prefers-reduced-motion:reduce){
+  .mobile-nav{transition:none}
+}

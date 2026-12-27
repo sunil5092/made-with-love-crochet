@@ -41,14 +41,16 @@ function cartTotals() {
   return { lines, subtotal, shipping, total: subtotal + shipping, count: lines.reduce((s, l) => s + l.quantity, 0) };
 }
 function renderCounts() {
-  $('#cartCount').textContent = cartTotals().count;
+  const count = cartTotals().count;
+  $('#cartCount').textContent = count;
+  const m = $('#mobileCartCount'); if (m) { m.textContent = count; m.hidden = !count; }
   const wish = $('#wishCount'); wish.textContent = state.wishlist.length; wish.hidden = !state.wishlist.length;
 }
 
-function openLayer(el) { el.hidden = false; $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; }
+function openLayer(el) { el.hidden = false; $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; document.body.classList.add('layer-open'); }
 function closeLayers() {
   ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal'].forEach((s) => { $(s).hidden = true; });
-  $('#scrim').hidden = true; document.body.style.overflow = '';
+  $('#scrim').hidden = true; document.body.style.overflow = ''; document.body.classList.remove('layer-open');
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeLayers(); });
 $('#scrim').addEventListener('click', closeLayers);
@@ -1015,6 +1017,25 @@ $('#wishlistBtn').addEventListener('click', () => {
   toast(state.wishlistOnly ? 'Showing your wishlist' : 'Showing all pieces');
 });
 $('#ownerLink').addEventListener('click', showAdmin);
+/* Mobile bottom nav */
+(function mobileNav() {
+  const nav = $('#mobileNav'); if (!nav) return;
+  const items = [...nav.querySelectorAll('[data-mnav]')];
+  const setActive = (key) => items.forEach((i) => i.classList.toggle('active', i.dataset.mnav === key));
+  nav.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-mnav]'); if (!item) return;
+    const key = item.dataset.mnav; setActive(key);
+    if (key === 'bag') { renderCart(); openLayer($('#cartDrawer')); }
+    if (key === 'account') { renderAuth(); openLayer($('#authModal')); }
+  });
+  const shop = $('#shop');
+  if (shop && 'IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      if (document.body.classList.contains('layer-open')) return;
+      setActive(entry.isIntersecting ? 'shop' : 'home');
+    }, { rootMargin: '-35% 0px -55% 0px' }).observe(shop);
+  }
+})();
 $('#searchInput').addEventListener('input', (e) => { state.query = e.target.value.trim(); renderProducts(); });
 $('#sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; renderProducts(); });
 $('#trackForm').addEventListener('submit', async (e) => {
