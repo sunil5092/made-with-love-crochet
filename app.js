@@ -14,6 +14,87 @@ const state = {
 };
 const money = (paise) => '₹' + (Number(paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: paise % 100 ? 2 : 0 });
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ===== SEO: canonical product share URLs (?product=slug) + meta ===== */
+const SITE_URL = 'https://madewithlovecrochet.com';
+const SEO_DEFAULTS = {
+  title: 'Made With Love Crochet — Handmade Crochet Bags, Flowers & Gifts in Hyderabad',
+  description: 'Handmade crochet in Hyderabad — bags, forever flower bouquets, plushies, wearables, baby gifts and home decor, crocheted to order with love. Custom orders welcome; delivery across India.',
+  url: SITE_URL + '/',
+  image: SITE_URL + '/logo-512.webp',
+};
+const productSlug = (p) => p.slug || String(p.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const productUrl = (p) => `${SITE_URL}/?product=${encodeURIComponent(productSlug(p))}`;
+function setMeta(selector, attr, value) {
+  const el = document.head.querySelector(selector);
+  if (el) el.setAttribute(attr, value);
+}
+function applySeo({ title, description, url, image }) {
+  document.title = title;
+  setMeta('meta[name="description"]', 'content', description);
+  setMeta('link[rel="canonical"]', 'href', url);
+  setMeta('meta[property="og:title"]', 'content', title);
+  setMeta('meta[property="og:description"]', 'content', description);
+  setMeta('meta[property="og:url"]', 'content', url);
+  setMeta('meta[property="og:image"]', 'content', image);
+  setMeta('meta[name="twitter:title"]', 'content', title);
+  setMeta('meta[name="twitter:description"]', 'content', description);
+  setMeta('meta[name="twitter:image"]', 'content', image);
+}
+function setJsonLd(id, data) {
+  let el = document.getElementById(id);
+  if (!data) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('script');
+    el.type = 'application/ld+json'; el.id = id;
+    document.head.appendChild(el);
+  }
+  el.textContent = JSON.stringify(data);
+}
+function productJsonLd(p) {
+  return {
+    '@context': 'https://schema.org', '@type': 'Product',
+    name: p.name,
+    description: cleanDescription(p.description) || `${p.name} — handmade crochet by Made With Love Crochet, Hyderabad.`,
+    image: (p.images || []).map((i) => i.url).filter(Boolean),
+    category: p.category, sku: productSlug(p),
+    brand: { '@type': 'Brand', name: 'Made With Love Crochet' },
+    offers: {
+      '@type': 'Offer', url: productUrl(p), priceCurrency: 'INR',
+      price: (Number(p.price_paise || 0) / 100).toFixed(2),
+      availability: p.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      itemCondition: 'https://schema.org/NewCondition',
+    },
+  };
+}
+function updateSeoForProduct(p) {
+  const img = p.images?.[0]?.url;
+  applySeo({
+    title: `${p.name} — Handmade Crochet | Made With Love Crochet`,
+    description: `${p.name} · ${money(p.price_paise)} · ${cleanDescription(p.description) || 'Handmade crochet, made to order in Hyderabad.'} Custom colours available; delivery across India.`,
+    url: productUrl(p),
+    image: img && /^https:\/\//.test(img) ? img : SEO_DEFAULTS.image,
+  });
+  setJsonLd('productJsonLd', productJsonLd(p));
+  try { history.replaceState(null, '', `?product=${encodeURIComponent(productSlug(p))}`); } catch { /* file:// */ }
+}
+function resetSeo() {
+  if (!new URLSearchParams(location.search).has('product')) return;
+  applySeo(SEO_DEFAULTS);
+  setJsonLd('productJsonLd', null);
+  try { history.replaceState(null, '', location.pathname); } catch { /* file:// */ }
+}
+function renderProductListJsonLd() {
+  if (!state.products.length) return;
+  setJsonLd('productListJsonLd', {
+    '@context': 'https://schema.org', '@type': 'ItemList',
+    name: 'Made With Love Crochet — handmade crochet collection',
+    numberOfItems: state.products.length,
+    itemListElement: state.products.map((p, i) => ({
+      '@type': 'ListItem', position: i + 1, url: productUrl(p),
+      item: productJsonLd(p),
+    })),
+  });
+}
 const heartSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20.5C7 16.5 3.5 13.2 3.5 9.6 3.5 6.9 5.6 5 8 5c1.7 0 3.2.9 4 2.2C12.8 5.9 14.3 5 16 5c2.4 0 4.5 1.9 4.5 4.6 0 3.6-3.5 6.9-8.5 10.9Z"/></svg>';
 
 async function api(path, options = {}) {
@@ -444,6 +525,7 @@ function openLayer(el) {
 }
 function closeLayers() {
   clearInterval(window.__mwlGalleryTimer);
+  resetSeo();
   setProductChrome(false);
   setBagChrome(false); /* search/ticker expand back (unless menu holds them) */
 
@@ -531,7 +613,7 @@ function renderHero() {
           ${items.map((p, i) => `
             <button type="button" class="hero-arch-slide" data-hero-product="${p.id}" data-hero-index="${i}"
               aria-roledescription="slide" aria-label="${i + 1} of ${items.length}: ${esc(p.name)}, ${money(p.price_paise)} — tap to view and add to bag">
-              <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" ${i ? 'loading="lazy"' : 'loading="eager" fetchpriority="high"'} decoding="async" draggable="false">
+              <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || `${p.name} — handmade crochet`)}" ${i ? 'loading="lazy"' : 'loading="eager" fetchpriority="high"'} decoding="async" draggable="false">
             </button>`).join('')}
         </div>
         ${items.length > 1 ? `
@@ -661,6 +743,7 @@ function showAllProducts() {
   renderFilterPanel(); renderCategories(); renderProducts(); renderMenuCats(); updateFilterBadge();
 }
 function renderProducts() {
+  renderProductListJsonLd();
   const items = visibleProducts();
   const emptyEl = $('#emptyState');
   emptyEl.hidden = items.length > 0;
@@ -684,7 +767,7 @@ function renderProducts() {
     return `<article class="product-card${soldOut ? ' sold-out' : ''}">
       <div class="product-media-wrap">
         <button class="product-media" data-view="${p.id}" aria-label="View ${esc(p.name)}">
-          <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
+          <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || `${p.name} — handmade crochet`)}" loading="lazy">
           ${p.images[1] ? `<img class="media-swap" src="${esc(p.images[1].url)}" alt="" aria-hidden="true" loading="lazy">` : ''}
           <span class="card-badges">
             ${discount ? `<span class="badge">${discount}% off</span>` : ''}
@@ -919,6 +1002,7 @@ function renderCart() {
 function openProduct(id) {
   const p = productById(id);
   if (!p) return;
+  updateSeoForProduct(p);
   clearInterval(window.__mwlGalleryTimer);
   const soldOut = p.stock <= 0;
   const colors = colorsEnabled(p) ? productColors(p) : [];
@@ -967,7 +1051,7 @@ function openProduct(id) {
       <div class="detail-gallery">
         <div class="gallery-main-wrap" id="galleryWrap" ${galleryImages.length > 1 ? 'role="region" aria-roledescription="carousel" aria-label="Product photos"' : ''}>
           <div class="gallery-track" id="galleryTrack">
-            ${(galleryImages.length ? galleryImages : [{url:'',alt:p.name}]).map((img,i)=>`<div class="gallery-slide" aria-hidden="${i!==index}"><img class="gallery-main" draggable="false" src="${esc(img.url||'')}" alt="${esc(img.alt||p.name)}" draggable="false"></div>`).join('')}
+            ${(galleryImages.length ? galleryImages : [{url:'',alt:p.name}]).map((img,i)=>`<div class="gallery-slide" aria-hidden="${i!==index}"><img class="gallery-main" draggable="false" src="${esc(img.url||'')}" alt="${esc(img.alt||`${p.name} — handmade crochet`)}" draggable="false"></div>`).join('')}
           </div>
           ${galleryImages.length > 1 ? `<span class="gallery-dots">${galleryImages.map((img, i) =>
             `<button data-dot="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1} of ${galleryImages.length}" aria-current="${i === index}"></button>`).join('')}</span>` : ''}
@@ -1099,7 +1183,7 @@ function openProduct(id) {
       }
     }));
     $('#detailShare')?.addEventListener('click', async () => {
-      const url = `${location.origin}${location.pathname}#shop`;
+      const url = productUrl(p);
       const shareData = { title: `${p.name} — Made With Love Crochet`, text: `${p.name} · ${money(p.price_paise)} · handmade crochet`, url };
       try {
         if (navigator.share) { await navigator.share(shareData); return; }
@@ -2640,4 +2724,9 @@ async function loadProducts() {
   }
   syncOwnerLinks();
   renderCart();
+  const deepSlug = new URLSearchParams(location.search).get('product');
+  if (deepSlug) {
+    const deep = state.products.find((x) => productSlug(x) === deepSlug);
+    if (deep) openProduct(deep.id); else resetSeo();
+  }
 })();

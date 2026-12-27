@@ -49,7 +49,10 @@ ASSET_FILES = [
     ('style.css', 'text/css; charset=utf-8'),
     ('app.js', 'text/javascript; charset=utf-8'),
     ('logo.webp', 'image/webp'),
+    ('about-owner.webp', 'image/webp'),
     ('logo-512.webp', 'image/webp'),
+    ('sitemap.xml', 'application/xml; charset=utf-8'),
+    ('robots.txt', 'text/plain; charset=utf-8'),
 ]
 
 
