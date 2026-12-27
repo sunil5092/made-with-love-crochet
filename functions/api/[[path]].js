@@ -149,17 +149,75 @@ async function razorpayConfig(env) {
   return { keyId, keySecret: env.RAZORPAY_KEY_SECRET || '', webhookSecret: env.RAZORPAY_WEBHOOK_SECRET || '', settings };
 }
 
+// ---- Colour variants (products.colors JSON + order_items.variant) ----
+// Self-created like categories so a deploy before migration 0007 is safe.
+let variantColumnsReady = false;
+async function ensureVariantColumns(env) {
+  if (variantColumnsReady) return true;
+  let ok = true;
+  for (const sql of [
+    "ALTER TABLE products ADD COLUMN colors TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE order_items ADD COLUMN variant TEXT NOT NULL DEFAULT ''",
+    'ALTER TABLE products ADD COLUMN make_days INTEGER NOT NULL DEFAULT 0',
+  ]) {
+    try { await env.DB.prepare(sql).run(); }
+    catch (e) {
+      if (!/duplicate column|already exists/i.test(String(e && e.message || e))) ok = false;
+    }
+  }
+  if (ok) variantColumnsReady = true;
+  return ok;
+}
+function normalizeHex(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  const m = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+  if (!m) return '';
+  return m[1].length === 3 ? '#' + [...m[1]].map((c) => c + c).join('') : '#' + m[1];
+}
+function parseColors(raw) {
+  let list = raw;
+  if (typeof raw === 'string') { try { list = JSON.parse(raw || '[]'); } catch { list = []; } }
+  if (!Array.isArray(list)) return [];
+  const out = []; const seen = new Set();
+  for (const c of list.slice(0, 12)) {
+    const name = clean(c && c.name, 40).replace(/\s+/g, ' ');
+    const hex = normalizeHex(c && c.hex);
+    if (!name || !hex || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase()); out.push({ name, hex });
+  }
+  return out;
+}
+function validateColors(raw) {
+  if (raw === undefined || raw === null) return { colors: [] };
+  if (!Array.isArray(raw)) return { error: 'Colours must be a list of {name, hex}.' };
+  if (raw.length > 12) return { error: 'A product can have at most 12 colours.' };
+  const out = []; const seen = new Set();
+  for (const c of raw) {
+    const name = clean(c && c.name, 40).replace(/\s+/g, ' ');
+    const hex = normalizeHex(c && c.hex);
+    if (!name) return { error: 'Every colour needs a name.' };
+    if (/[<>{}]/.test(name)) return { error: 'Colour names cannot contain < > { } characters.' };
+    if (!hex) return { error: `Colour “${name}” needs a valid hex like #f6a9bf.` };
+    if (seen.has(name.toLowerCase())) return { error: `Colour “${name}” is added twice.` };
+    seen.add(name.toLowerCase()); out.push({ name, hex });
+  }
+  return { colors: out };
+}
+
 function shapeProduct(row, images) {
   return {
     id: row.id, slug: row.slug, name: row.name, category: row.category,
     description: row.description, price_paise: row.price_paise,
     compare_at_paise: row.compare_at_paise, stock: row.stock,
     active: !!row.active, featured: !!row.featured,
+    colors: parseColors(row.colors),
+    make_days: Math.max(0, Math.floor(Number(row.make_days || 0)) || 0),
     images: images.filter((i) => i.product_id === row.id)
       .map((i) => ({ id: i.id, url: i.url, alt: i.alt, sort_order: i.sort_order })),
   };
 }
 async function listProducts(env, { admin = false, category = '', q = '' } = {}) {
+  await ensureVariantColumns(env);
   let sql = 'SELECT * FROM products WHERE 1=1';
   const binds = [];
   if (!admin) sql += ' AND active = 1';
@@ -172,10 +230,40 @@ async function listProducts(env, { admin = false, category = '', q = '' } = {}) 
 }
 async function orderWithItems(env, order) {
   if (!order) return null;
-  const items = (await env.DB.prepare(
-    'SELECT product_id, product_name, unit_price_paise, quantity FROM order_items WHERE order_id = ? ORDER BY id')
-    .bind(order.id).all()).results || [];
-  return { ...order, items };
+  const hasVariant = await ensureVariantColumns(env);
+  let items;
+  try {
+    items = (await env.DB.prepare(
+      `SELECT product_id, product_name, unit_price_paise, quantity${hasVariant ? ', variant' : ''}
+       FROM order_items WHERE order_id = ? ORDER BY id`)
+      .bind(order.id).all()).results || [];
+  } catch {
+    items = (await env.DB.prepare(
+      'SELECT product_id, product_name, unit_price_paise, quantity FROM order_items WHERE order_id = ? ORDER BY id')
+      .bind(order.id).all()).results || [];
+  }
+  const shapedItems = items.map((i) => ({ ...i, variant: i.variant || '' }));
+  // Expected delivery = longest making time in the order + state transit days.
+  let expected = null;
+  try {
+    const ids = [...new Set(shapedItems.map((i) => i.product_id).filter(Boolean))];
+    let makeDays = 0;
+    if (ids.length && hasVariant) {
+      const row = await env.DB.prepare(
+        `SELECT COALESCE(MAX(make_days), 0) AS m FROM products WHERE id IN (${ids.map(() => '?').join(',')})`)
+        .bind(...ids).first();
+      makeDays = Math.max(0, Math.floor(Number(row?.m || 0)) || 0);
+    }
+    const rate = await shippingForState(env, order.state);
+    expected = {
+      make_days: makeDays,
+      delivery_days_min: rate.days_min,
+      delivery_days_max: rate.days_max,
+      expected_days_min: makeDays + rate.days_min,
+      expected_days_max: makeDays + rate.days_max,
+    };
+  } catch { expected = null; }
+  return { ...order, items: shapedItems, expected_delivery: expected };
 }
 async function markPaid(env, order, paymentId) {
   if (order.payment_status === 'paid') return order;
@@ -267,7 +355,7 @@ function orderEmail({ order, items, origin, instagramUrl, audience, kind }) {
   const addressLines = [order.customer_name, order.address_line,
     `${order.city}, ${order.state} ${order.pincode}`].filter(Boolean);
   const rowsHtml = items.map((i) => `<tr>
-      <td style="padding:8px 10px;border-bottom:1px solid #f3d3db">${escHtml(i.product_name)}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #f3d3db">${escHtml(i.product_name)}${i.variant ? `<br><small>Color: ${escHtml(i.variant)}</small>` : ''}</td>
       <td style="padding:8px 10px;border-bottom:1px solid #f3d3db;text-align:center">${escHtml(i.quantity)}</td>
       <td style="padding:8px 10px;border-bottom:1px solid #f3d3db;text-align:right">${inr(i.unit_price_paise)}</td>
       <td style="padding:8px 10px;border-bottom:1px solid #f3d3db;text-align:right">${inr(i.unit_price_paise * i.quantity)}</td>
@@ -308,7 +396,7 @@ function orderEmail({ order, items, origin, instagramUrl, audience, kind }) {
     </div>
   </div></body></html>`;
   const itemLines = items.map((i) =>
-    `- ${i.product_name} x ${i.quantity} @ ${inr(i.unit_price_paise)} = ${inr(i.unit_price_paise * i.quantity)}`);
+    `- ${i.product_name}${i.variant ? ` (Color: ${i.variant})` : ''} x ${i.quantity} @ ${inr(i.unit_price_paise)} = ${inr(i.unit_price_paise * i.quantity)}`);
   const text = [
     heading, '', intro, '', `Order code: ${order.code}`, '',
     ...itemLines,
@@ -470,6 +558,162 @@ function validCategoryName(raw) {
   return { name };
 }
 
+// ---- State-wise shipping rates + delivery days (owner-managed) ----
+const IN_STATES = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry'];
+const STATE_ALIASES = { orissa: 'Odisha', pondicherry: 'Puducherry', uttaranchal: 'Uttarakhand',
+  'jammu & kashmir': 'Jammu and Kashmir', 'nct of delhi': 'Delhi', 'new delhi': 'Delhi' };
+const canonicalState = (raw) => {
+  const v = clean(raw, 80).replace(/\s+/g, ' ');
+  return IN_STATES.find((x) => x.toLowerCase() === v.toLowerCase()) || STATE_ALIASES[v.toLowerCase()] || v;
+};
+const DEFAULT_RETURN_POLICY = 'This product is not eligible for return.';
+let shippingReady = false;
+async function ensureShipping(env) {
+  if (shippingReady) return true;
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS shipping_rates (
+      state TEXT PRIMARY KEY,
+      fee_paise INTEGER NOT NULL DEFAULT 7900,
+      days_min INTEGER NOT NULL DEFAULT 4,
+      days_max INTEGER NOT NULL DEFAULT 7,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+    const settings = await getSettings(env).catch(() => ({}));
+    const fee = Number(settings.shipping_fee_paise || 7900);
+    const dMin = Math.max(1, Math.floor(Number(settings.shipping_days_min || 4)) || 4);
+    const dMax = Math.max(dMin, Math.floor(Number(settings.shipping_days_max || 7)) || 7);
+    for (const state of IN_STATES) {
+      await env.DB.prepare(
+        'INSERT OR IGNORE INTO shipping_rates(state, fee_paise, days_min, days_max, enabled) VALUES (?, ?, ?, ?, 1)')
+        .bind(state, fee, dMin, dMax).run();
+    }
+    shippingReady = true;
+    return true;
+  } catch { return false; }
+}
+async function listShippingRates(env) {
+  const settings = await getSettings(env).catch(() => ({}));
+  const defaults = {
+    fee_paise: Number(settings.shipping_fee_paise || 7900),
+    days_min: Math.max(1, Math.floor(Number(settings.shipping_days_min || 4)) || 4),
+    days_max: Math.max(1, Math.floor(Number(settings.shipping_days_max || 7)) || 7),
+    free_shipping_threshold_paise: Number(settings.free_shipping_threshold_paise || 99900),
+  };
+  if (defaults.days_max < defaults.days_min) defaults.days_max = defaults.days_min;
+  let rows = [];
+  if (await ensureShipping(env)) {
+    try {
+      rows = (await env.DB.prepare('SELECT * FROM shipping_rates').all()).results || [];
+    } catch { rows = []; }
+  }
+  const byState = new Map(rows.map((r) => [String(r.state).toLowerCase(), r]));
+  const rates = IN_STATES.map((state) => {
+    const r = byState.get(state.toLowerCase());
+    return r
+      ? { state, fee_paise: Number(r.fee_paise), days_min: Number(r.days_min), days_max: Number(r.days_max), enabled: !!r.enabled }
+      : { state, fee_paise: defaults.fee_paise, days_min: defaults.days_min, days_max: defaults.days_max, enabled: true };
+  });
+  return { rates, defaults };
+}
+async function shippingForState(env, rawState) {
+  const { rates, defaults } = await listShippingRates(env);
+  const state = canonicalState(rawState);
+  const rate = rates.find((r) => r.state.toLowerCase() === state.toLowerCase());
+  if (rate) return { ...rate, free_shipping_threshold_paise: defaults.free_shipping_threshold_paise };
+  return { state, fee_paise: defaults.fee_paise, days_min: defaults.days_min,
+    days_max: defaults.days_max, enabled: true,
+    free_shipping_threshold_paise: defaults.free_shipping_threshold_paise };
+}
+function validShippingRow(r) {
+  const state = canonicalState(r && r.state);
+  if (!IN_STATES.includes(state)) return { error: `Unknown state “${clean(r && r.state, 60)}”.` };
+  const fee = Math.round(Number(r.fee_paise));
+  const daysMin = Math.floor(Number(r.days_min));
+  const daysMax = Math.floor(Number(r.days_max));
+  if (!Number.isFinite(fee) || fee < 0 || fee > 10000000) return { error: `Shipping for ${state} must be a valid amount.` };
+  if (!Number.isInteger(daysMin) || daysMin < 1 || daysMin > 60 ||
+      !Number.isInteger(daysMax) || daysMax < daysMin || daysMax > 90) {
+    return { error: `Delivery days for ${state} must be a valid range (min ≤ max).` };
+  }
+  return { row: { state, fee_paise: fee, days_min: daysMin, days_max: daysMax, enabled: r.enabled === false || r.enabled === 0 ? 0 : 1 } };
+}
+
+// ---- Customer reviews (real, signed-in only; no seeded/fake reviews) ----
+let reviewsReady = false;
+async function ensureReviews(env) {
+  if (reviewsReady) return true;
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      user_name TEXT NOT NULL DEFAULT '',
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      body TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(product_id, user_id))`).run();
+    await env.DB.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id, created_at DESC)').run();
+    reviewsReady = true;
+    return true;
+  } catch { return false; }
+}
+async function productReviews(env, productId) {
+  if (!(await ensureReviews(env))) return { summary: { count: 0, average: 0, bars: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } }, reviews: [] };
+  const reviews = (await env.DB.prepare(
+    `SELECT id, product_id, user_name, rating, body, created_at FROM reviews
+     WHERE product_id = ? ORDER BY created_at DESC, id DESC LIMIT 50`).bind(productId).all()).results || [];
+  const agg = await env.DB.prepare(
+    'SELECT COUNT(*) AS n, COALESCE(AVG(rating), 0) AS avg FROM reviews WHERE product_id = ?')
+    .bind(productId).first();
+  const barRows = (await env.DB.prepare(
+    'SELECT rating, COUNT(*) AS n FROM reviews WHERE product_id = ? GROUP BY rating')
+    .bind(productId).all()).results || [];
+  const bars = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  for (const r of barRows) if (bars[r.rating] !== undefined) bars[r.rating] = Number(r.n);
+  return {
+    summary: { count: Number(agg?.n || 0), average: Math.round(Number(agg?.avg || 0) * 10) / 10, bars },
+    reviews,
+  };
+}
+
 export async function onRequest(context) {
   const { request, env, params } = context;
   const url = new URL(request.url);
@@ -494,6 +738,9 @@ export async function onRequest(context) {
         razorpay_key_id: cfg.keyId || '',
         free_shipping_threshold_paise: Number(cfg.settings.free_shipping_threshold_paise || 99900),
         shipping_fee_paise: Number(cfg.settings.shipping_fee_paise || 7900),
+        shipping_days_min: Math.max(1, Math.floor(Number(cfg.settings.shipping_days_min || 4)) || 4),
+        shipping_days_max: Math.max(1, Math.floor(Number(cfg.settings.shipping_days_max || 7)) || 7),
+        return_policy: cfg.settings.return_policy || DEFAULT_RETURN_POLICY,
       });
     }
 
@@ -509,7 +756,49 @@ export async function onRequest(context) {
       return json({ categories: await listCategories(env) });
     }
 
+    if (method === 'GET' && route === 'shipping') {
+      const stateParam = clean(url.searchParams.get('state'), 80);
+      if (stateParam) return json({ shipping: await shippingForState(env, stateParam) });
+      return json(await listShippingRates(env));
+    }
+
+    if (method === 'GET' && parts[0] === 'products' && parts[1] && parts[2] === 'reviews') {
+      const productId = Number(parts[1]);
+      if (!Number.isInteger(productId)) return err('Product not found.', 404);
+      const product = await env.DB.prepare('SELECT id FROM products WHERE id = ? AND active = 1').bind(productId).first();
+      if (!product) return err('Product not found.', 404);
+      return json(await productReviews(env, productId));
+    }
+
+    if (method === 'POST' && parts[0] === 'products' && parts[1] && parts[2] === 'reviews') {
+      const user = await authUser(request, env);
+      if (!user) return err('Please sign in to write a review.', 401);
+      const productId = Number(parts[1]);
+      if (!Number.isInteger(productId)) return err('Product not found.', 404);
+      const product = await env.DB.prepare('SELECT id FROM products WHERE id = ? AND active = 1').bind(productId).first();
+      if (!product) return err('Product not found.', 404);
+      if (await rateLimited(env, 'review', `${clientIp(request)}:${user.id}`, 20, 3600)) {
+        return err('Too many reviews. Please wait a while and try again.', 429, 'rate_limited');
+      }
+      await recordAttempt(env, 'review', `${clientIp(request)}:${user.id}`);
+      const body = await readJson(request);
+      const rating = Math.floor(Number(body.rating));
+      const text = clean(body.body, 1000);
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) return err('Please pick a star rating (1–5).');
+      if (text.length < 3) return err('Please write a few words about the product.');
+      if (/[<>{}]/.test(text)) return err('Review cannot contain < > { } characters.');
+      if (!(await ensureReviews(env))) return err('Reviews are not available yet. Please try again.', 503);
+      await env.DB.prepare(
+        `INSERT INTO reviews(product_id, user_id, user_name, rating, body) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(product_id, user_id) DO UPDATE SET
+           user_name = excluded.user_name, rating = excluded.rating, body = excluded.body,
+           updated_at = datetime('now')`)
+        .bind(productId, user.id, clean(user.name, 80), rating, text).run();
+      return json(await productReviews(env, productId), 201);
+    }
+
     if (method === 'GET' && parts[0] === 'products' && parts[1]) {
+      await ensureVariantColumns(env);
       const key = decodeURIComponent(parts[1]);
       const row = /^\d+$/.test(key)
         ? await env.DB.prepare('SELECT * FROM products WHERE id = ? AND active = 1').bind(Number(key)).first()
@@ -633,14 +922,27 @@ export async function onRequest(context) {
         if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
           return err('One item in your bag is invalid.');
         }
+        await ensureVariantColumns(env);
         const product = await env.DB.prepare('SELECT * FROM products WHERE id = ? AND active = 1').bind(productId).first();
         if (!product) return err('One product in your bag is no longer available.', 409);
         if (product.stock < quantity) return err(`Only ${product.stock} left of ${product.name}.`, 409);
+        const colors = parseColors(product.colors);
+        let variant = '';
+        if (colors.length) {
+          const wanted = clean(item.variant || item.color, 40).toLowerCase();
+          const match = wanted ? colors.find((c) => c.name.toLowerCase() === wanted) : colors[0];
+          if (!match) return err(`Please choose a colour for ${product.name}.`, 409, 'invalid_variant');
+          variant = match.name;
+        }
         subtotal += product.price_paise * quantity;
-        lines.push({ product, quantity });
+        lines.push({ product, quantity, variant });
       }
       const freeThreshold = Number(cfg.settings.free_shipping_threshold_paise || 99900);
-      const shipping = subtotal >= freeThreshold ? 0 : Number(cfg.settings.shipping_fee_paise || 7900);
+      const stateRate = await shippingForState(env, state);
+      if (!stateRate.enabled) {
+        return err(`Sorry, we do not deliver to ${stateRate.state} yet. Please DM us on Instagram.`, 409, 'delivery_unavailable');
+      }
+      const shipping = subtotal >= freeThreshold ? 0 : stateRate.fee_paise;
       const total = subtotal + shipping;
       const user = await authUser(request, env);
       const code = 'MWL-' + [...crypto.getRandomValues(new Uint8Array(6))]
@@ -649,13 +951,20 @@ export async function onRequest(context) {
       const inserted = await env.DB.prepare(
         `INSERT INTO orders(code, user_id, customer_name, email, phone, address_line, city, state, pincode, notes,
           subtotal_paise, shipping_paise, total_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(code, user ? user.id : null, name, email, phone, addressLine, city, state, pincode, notes,
+        .bind(code, user ? user.id : null, name, email, phone, addressLine, city, stateRate.state, pincode, notes,
           subtotal, shipping, total).run();
       const orderId = inserted.meta.last_row_id;
+      const hasVariant = await ensureVariantColumns(env);
       for (const line of lines) {
-        await env.DB.prepare(
-          'INSERT INTO order_items(order_id, product_id, product_name, unit_price_paise, quantity) VALUES (?, ?, ?, ?, ?)')
-          .bind(orderId, line.product.id, line.product.name, line.product.price_paise, line.quantity).run();
+        if (hasVariant) {
+          await env.DB.prepare(
+            'INSERT INTO order_items(order_id, product_id, product_name, unit_price_paise, quantity, variant) VALUES (?, ?, ?, ?, ?, ?)')
+            .bind(orderId, line.product.id, line.product.name, line.product.price_paise, line.quantity, line.variant || '').run();
+        } else {
+          await env.DB.prepare(
+            'INSERT INTO order_items(order_id, product_id, product_name, unit_price_paise, quantity) VALUES (?, ?, ?, ?, ?)')
+            .bind(orderId, line.product.id, line.product.name, line.product.price_paise, line.quantity).run();
+        }
       }
 
       const razorpayRes = await fetch('https://api.razorpay.com/v1/orders', {
@@ -837,6 +1146,77 @@ export async function onRequest(context) {
         return json({ ok: true, categories: await listCategories(env) });
       }
 
+      if (method === 'GET' && route === 'admin/shipping') {
+        return json(await listShippingRates(env));
+      }
+
+      if (method === 'PUT' && route === 'admin/shipping') {
+        const body = await readJson(request);
+        if (!(await ensureShipping(env))) return err('Shipping settings are not available yet. Please try again.', 503);
+        const rawRates = Array.isArray(body.rates) ? body.rates.slice(0, IN_STATES.length) : [];
+        const rows = [];
+        for (const r of rawRates) {
+          const checked = validShippingRow(r);
+          if (checked.error) return err(checked.error);
+          rows.push(checked.row);
+        }
+        const settingUpdates = {};
+        if (body.default_fee_paise !== undefined) {
+          const fee = Math.round(Number(body.default_fee_paise));
+          if (!Number.isFinite(fee) || fee < 0 || fee > 10000000) return err('Default shipping must be a valid amount.');
+          settingUpdates.shipping_fee_paise = String(fee);
+        }
+        if (body.default_days_min !== undefined || body.default_days_max !== undefined) {
+          const dMin = Math.floor(Number(body.default_days_min));
+          const dMax = Math.floor(Number(body.default_days_max));
+          if (!Number.isInteger(dMin) || dMin < 1 || dMin > 60 ||
+              !Number.isInteger(dMax) || dMax < dMin || dMax > 90) {
+            return err('Default delivery days must be a valid range (min ≤ max).');
+          }
+          settingUpdates.shipping_days_min = String(dMin);
+          settingUpdates.shipping_days_max = String(dMax);
+        }
+        if (body.free_shipping_threshold_paise !== undefined) {
+          const threshold = Math.round(Number(body.free_shipping_threshold_paise));
+          if (!Number.isFinite(threshold) || threshold < 0 || threshold > 10000000) {
+            return err('Free-shipping threshold must be a valid amount.');
+          }
+          settingUpdates.free_shipping_threshold_paise = String(threshold);
+        }
+        for (const row of rows) {
+          await env.DB.prepare(
+            `INSERT INTO shipping_rates(state, fee_paise, days_min, days_max, enabled, updated_at)
+             VALUES (?, ?, ?, ?, ?, datetime('now'))
+             ON CONFLICT(state) DO UPDATE SET fee_paise = excluded.fee_paise,
+               days_min = excluded.days_min, days_max = excluded.days_max,
+               enabled = excluded.enabled, updated_at = datetime('now')`)
+            .bind(row.state, row.fee_paise, row.days_min, row.days_max, row.enabled).run();
+        }
+        for (const [key, value] of Object.entries(settingUpdates)) {
+          await env.DB.prepare(
+            `INSERT INTO settings(key, value, updated_at) VALUES (?, ?, datetime('now'))
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`)
+            .bind(key, value).run();
+        }
+        return json(await listShippingRates(env));
+      }
+
+      if (method === 'GET' && route === 'admin/reviews') {
+        if (!(await ensureReviews(env))) return json({ reviews: [] });
+        const reviews = (await env.DB.prepare(
+          `SELECT r.id, r.product_id, r.user_name, r.rating, r.body, r.created_at,
+                  p.name AS product_name
+           FROM reviews r LEFT JOIN products p ON p.id = r.product_id
+           ORDER BY r.created_at DESC, r.id DESC LIMIT 200`).all()).results || [];
+        return json({ reviews });
+      }
+
+      if (method === 'DELETE' && parts[1] === 'reviews' && parts[2]) {
+        if (!(await ensureReviews(env))) return err('Reviews are not available yet.', 503);
+        await env.DB.prepare('DELETE FROM reviews WHERE id = ?').bind(Number(parts[2])).run();
+        return json({ ok: true });
+      }
+
       if (method === 'GET' && route === 'admin/products') {
         return json({ products: await listProducts(env, { admin: true }) });
       }
@@ -867,6 +1247,14 @@ export async function onRequest(context) {
           }
           return err('Photos must be uploaded images (JPG/PNG/WebP) or https image links.');
         }
+        const makeDays = body.make_days === undefined || body.make_days === '' ? 0 : Math.floor(Number(body.make_days));
+        if (!Number.isInteger(makeDays) || makeDays < 0 || makeDays > 60) {
+          return err('Days to make must be a whole number between 0 and 60.');
+        }
+        const checkedColors = validateColors(body.colors);
+        if (checkedColors.error) return err(checkedColors.error);
+        const colorsJson = JSON.stringify(checkedColors.colors);
+        const hasColorsColumn = await ensureVariantColumns(env);
         if (!name || !category || !Number.isFinite(price) || price < 0 || price > 100000000 ||
             (compare != null && (!Number.isFinite(compare) || compare < 0 || compare > 100000000)) ||
             !Number.isFinite(stock) || stock < 0 || stock > 100000 || !images.length) {
@@ -883,21 +1271,35 @@ export async function onRequest(context) {
           name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         let productId;
         if (method === 'POST') {
-          const res = await env.DB.prepare(
-            `INSERT INTO products(slug, name, category, description, price_paise, compare_at_paise, stock, active, featured)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-            .bind(slug, name, category, description, price, compare, stock,
-              body.active === false ? 0 : 1, body.featured ? 1 : 0).run();
+          const res = hasColorsColumn
+            ? await env.DB.prepare(
+              `INSERT INTO products(slug, name, category, description, price_paise, compare_at_paise, stock, active, featured, colors, make_days)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+              .bind(slug, name, category, description, price, compare, stock,
+                body.active === false ? 0 : 1, body.featured ? 1 : 0, colorsJson, makeDays).run()
+            : await env.DB.prepare(
+              `INSERT INTO products(slug, name, category, description, price_paise, compare_at_paise, stock, active, featured)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+              .bind(slug, name, category, description, price, compare, stock,
+                body.active === false ? 0 : 1, body.featured ? 1 : 0).run();
           productId = res.meta.last_row_id;
         } else {
           productId = Number(parts[2]);
           const existing = await env.DB.prepare('SELECT id FROM products WHERE id = ?').bind(productId).first();
           if (!existing) return err('Product not found.', 404);
-          await env.DB.prepare(
-            `UPDATE products SET slug=?, name=?, category=?, description=?, price_paise=?, compare_at_paise=?,
-             stock=?, active=?, featured=?, updated_at=datetime('now') WHERE id=?`)
-            .bind(slug, name, category, description, price, compare, stock,
-              body.active === false ? 0 : 1, body.featured ? 1 : 0, productId).run();
+          if (hasColorsColumn) {
+            await env.DB.prepare(
+              `UPDATE products SET slug=?, name=?, category=?, description=?, price_paise=?, compare_at_paise=?,
+               stock=?, active=?, featured=?, colors=?, make_days=?, updated_at=datetime('now') WHERE id=?`)
+              .bind(slug, name, category, description, price, compare, stock,
+                body.active === false ? 0 : 1, body.featured ? 1 : 0, colorsJson, makeDays, productId).run();
+          } else {
+            await env.DB.prepare(
+              `UPDATE products SET slug=?, name=?, category=?, description=?, price_paise=?, compare_at_paise=?,
+               stock=?, active=?, featured=?, updated_at=datetime('now') WHERE id=?`)
+              .bind(slug, name, category, description, price, compare, stock,
+                body.active === false ? 0 : 1, body.featured ? 1 : 0, productId).run();
+          }
           await env.DB.prepare('DELETE FROM product_images WHERE product_id = ?').bind(productId).run();
         }
         for (let i = 0; i < images.length; i++) {
@@ -960,16 +1362,21 @@ export async function onRequest(context) {
       if (method === 'PUT' && route === 'admin/settings') {
         const body = await readJson(request);
         const allowed = ['store_name', 'instagram_url', 'razorpay_key_id',
-          'free_shipping_threshold_paise', 'shipping_fee_paise'];
+          'free_shipping_threshold_paise', 'shipping_fee_paise',
+          'shipping_days_min', 'shipping_days_max', 'return_policy'];
         for (const key of allowed) {
           if (key in body) {
-            const value = clean(body[key], 300);
+            const value = clean(body[key], key === 'return_policy' ? 2000 : 300);
             if (key === 'instagram_url' && value && !/^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9_./-]*$/.test(value)) {
               return err('Instagram link must be an https://instagram.com/… URL.');
             }
             if ((key === 'free_shipping_threshold_paise' || key === 'shipping_fee_paise') &&
                 value && (!/^\d+$/.test(value) || Number(value) > 10000000)) {
               return err('Shipping amounts must be whole numbers (in paise).');
+            }
+            if ((key === 'shipping_days_min' || key === 'shipping_days_max') &&
+                value && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 90)) {
+              return err('Delivery days must be whole numbers between 1 and 90.');
             }
             if (key === 'razorpay_key_id' && value && !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(value)) {
               return err('Razorpay Key ID should look like rzp_test_… or rzp_live_… (Key ID only, never the secret).');

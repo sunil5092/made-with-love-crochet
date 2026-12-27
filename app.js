@@ -6,6 +6,7 @@ let CATEGORIES = [...DEFAULT_CATEGORIES]; // replaced by /api/categories on load
 const state = {
   products: [], categories: [], config: { payments_configured: false, free_shipping_threshold_paise: 99900, shipping_fee_paise: 7900 },
   category: 'All', query: '', sort: 'featured', wishlistOnly: false,
+  shippingRates: [], deliveryState: localStorage.getItem('mwl_delivery_state') || '',
   cart: JSON.parse(localStorage.getItem('mwl_cart') || '[]'),
   wishlist: JSON.parse(localStorage.getItem('mwl_wishlist') || '[]'),
   token: localStorage.getItem('mwl_token') || '', user: null, adminTab: 'products',
@@ -32,14 +33,50 @@ function toast(message) {
 function saveCart() { localStorage.setItem('mwl_cart', JSON.stringify(state.cart)); renderCart(); }
 function saveWishlist() { localStorage.setItem('mwl_wishlist', JSON.stringify(state.wishlist)); renderCounts(); }
 function productById(id) { return state.products.find((p) => p.id === Number(id)); }
+function productColors(p) {
+  const list = Array.isArray(p?.colors) ? p.colors : [];
+  return list.filter((c) => c && c.name && /^#[0-9a-f]{6}$/i.test(c.hex || ''))
+    .map((c) => ({ name: String(c.name), hex: String(c.hex).toLowerCase() }));
+}
+function variantSwatch(p, variant) {
+  const c = productColors(p || {}).find((x) => x.name.toLowerCase() === String(variant || '').toLowerCase());
+  return c ? `<span class="variant-dot" style="background:${esc(c.hex)}" aria-hidden="true"></span>` : '';
+}
+const variantText = (variant) => variant ? `Color: ${variant}` : '';
+function expectedDelivery(makeDays, rate, from = new Date()) {
+  const make = Math.max(0, Math.floor(Number(makeDays || 0)) || 0);
+  const min = make + rate.days_min;
+  const max = make + rate.days_max;
+  const fmt = (days) => {
+    const d = new Date(from); d.setDate(d.getDate() + days);
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  };
+  return { make, min, max, dateRange: min === max ? fmt(min) : `${fmt(min)} – ${fmt(max)}` };
+}
+const cartMakeDays = () => Math.max(0, ...cartLines().map((l) => Math.floor(Number(l.product.make_days || 0)) || 0));
 function cartLines() {
   return state.cart.map((line) => ({ ...line, product: productById(line.product_id) })).filter((l) => l.product);
 }
-function cartTotals() {
+function shippingRateFor(stateName) {
+  const name = String(stateName || '').trim().toLowerCase();
+  const rate = name ? state.shippingRates.find((r) => r.state.toLowerCase() === name) : null;
+  if (rate) return rate;
+  return { state: stateName || '', fee_paise: state.config.shipping_fee_paise,
+    days_min: state.config.shipping_days_min || 4, days_max: state.config.shipping_days_max || 7, enabled: true };
+}
+function setDeliveryState(stateName) {
+  if (!stateName) return;
+  state.deliveryState = stateName;
+  localStorage.setItem('mwl_delivery_state', stateName);
+  renderCart();
+}
+function cartTotals(forState) {
   const lines = cartLines();
   const subtotal = lines.reduce((sum, l) => sum + l.product.price_paise * l.quantity, 0);
-  const shipping = subtotal === 0 || subtotal >= state.config.free_shipping_threshold_paise ? 0 : state.config.shipping_fee_paise;
-  return { lines, subtotal, shipping, total: subtotal + shipping, count: lines.reduce((s, l) => s + l.quantity, 0) };
+  const rate = shippingRateFor(forState !== undefined ? forState : state.deliveryState);
+  const shipping = subtotal === 0 || subtotal >= state.config.free_shipping_threshold_paise ? 0 : rate.fee_paise;
+  return { lines, subtotal, shipping, total: subtotal + shipping, rate,
+    count: lines.reduce((s, l) => s + l.quantity, 0) };
 }
 function renderCounts() {
   const count = cartTotals().count;
@@ -289,9 +326,16 @@ function toggleWishlist(id, btn) {
   toast(state.wishlist.includes(id) ? 'Saved to wishlist' : 'Removed from wishlist');
 }
 function addToCart(id, quantity = 1, sourceBtn, opts = {}) {
-  const line = state.cart.find((l) => l.product_id === id);
+  const product = productById(id);
+  const colors = productColors(product || {});
+  let variant = opts.variant || '';
+  if (colors.length) {
+    const match = colors.find((c) => c.name.toLowerCase() === String(variant).toLowerCase());
+    variant = match ? match.name : colors[0].name;
+  } else variant = '';
+  const line = state.cart.find((l) => l.product_id === id && (l.variant || '') === variant);
   if (line) line.quantity = Math.min(line.quantity + quantity, 20);
-  else state.cart.push({ product_id: id, quantity });
+  else state.cart.push({ product_id: id, quantity, ...(variant ? { variant } : {}) });
   saveCart();
   if (opts.buyNow) { openCheckout(); return; }
   toast('Added to your bag');
@@ -308,27 +352,36 @@ function renderCart() {
   $('#shipFill').style.width = `${Math.min(100, threshold ? (subtotal / threshold) * 100 : 100)}%`;
   $('#shipText').textContent = subtotal >= threshold
     ? 'You have free shipping.' : `Add ${money(threshold - subtotal)} more for free shipping.`;
-  $('#cartItems').innerHTML = lines.length ? lines.map(({ product: p, quantity }) => `
+  $('#cartItems').innerHTML = lines.length ? lines.map(({ product: p, quantity, variant }, li) => `
     <div class="cart-item">
       <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.name)}">
-      <div><strong>${esc(p.name)}</strong><br><span class="price">${money(p.price_paise * quantity)}</span>
-        <div class="qty"><button data-qty="${p.id}|-1" aria-label="Decrease quantity">−</button><span>${quantity}</span>
-        <button data-qty="${p.id}|1" aria-label="Increase quantity">+</button></div></div>
-      <button class="small-btn danger" data-remove="${p.id}">Remove</button>
+      <div><strong>${esc(p.name)}</strong>${variant ? `<br><span class="cart-variant">${variantSwatch(p, variant)}${esc(variantText(variant))}</span>` : ''}<br><span class="price">${money(p.price_paise * quantity)}</span>
+        <div class="qty"><button data-qty="${li}|-1" aria-label="Decrease quantity">−</button><span>${quantity}</span>
+        <button data-qty="${li}|1" aria-label="Increase quantity">+</button></div></div>
+      <button class="small-btn danger" data-remove="${li}">Remove</button>
     </div>`).join('') : '<p class="empty">Your bag is empty. Add something soft.</p>';
+  const cartRate = shippingRateFor(state.deliveryState);
   $('#cartSummary').innerHTML = `
     <div><span>Subtotal</span><span>${money(subtotal)}</span></div>
-    <div><span>Shipping</span><span>${shipping ? money(shipping) : 'Free'}</span></div>
+    <div><span>Shipping${state.deliveryState ? ` (${esc(state.deliveryState)})` : ' (estimate)'}</span><span>${shipping ? money(shipping) : 'Free'}</span></div>
+    ${state.deliveryState && cartRate.enabled ? `<div class="cart-delivery-days"><span>Delivery in ${cartRate.days_min}–${cartRate.days_max} days</span><span></span></div>` : ''}
     <div class="total"><span>Total</span><span>${money(total)}</span></div>`;
   $('#checkoutBtn').disabled = !lines.length;
+  // Cart lines are index-addressed: the same product can appear once per colour.
+  const cartIndexOf = (li) => {
+    const line = lines[li];
+    return line ? state.cart.findIndex((l) => l.product_id === line.product_id && (l.variant || '') === (line.variant || '')) : -1;
+  };
   $$('#cartItems [data-qty]').forEach((b) => b.addEventListener('click', () => {
-    const [id, delta] = b.dataset.qty.split('|').map(Number);
-    const line = state.cart.find((l) => l.product_id === id);
-    if (line) { line.quantity += delta; if (line.quantity < 1) state.cart = state.cart.filter((l) => l.product_id !== id); }
+    const [li, delta] = b.dataset.qty.split('|').map(Number);
+    const idx = cartIndexOf(li);
+    if (idx >= 0) { state.cart[idx].quantity += delta; if (state.cart[idx].quantity < 1) state.cart.splice(idx, 1); }
     saveCart();
   }));
   $$('#cartItems [data-remove]').forEach((b) => b.addEventListener('click', () => {
-    state.cart = state.cart.filter((l) => l.product_id !== Number(b.dataset.remove)); saveCart();
+    const idx = cartIndexOf(Number(b.dataset.remove));
+    if (idx >= 0) state.cart.splice(idx, 1);
+    saveCart();
   }));
 }
 
@@ -338,6 +391,10 @@ function openProduct(id) {
   let index = 0;
   clearInterval(window.__mwlGalleryTimer);
   const soldOut = p.stock <= 0;
+  const colors = productColors(p);
+  let selectedColor = colors.length ? colors[0].name : '';
+  const discount = p.compare_at_paise && p.compare_at_paise > p.price_paise
+    ? Math.round((1 - p.price_paise / p.compare_at_paise) * 100) : 0;
   const related = state.products
     .filter((x) => x.id !== p.id)
     .sort((a, b) => (b.category === p.category) - (a.category === p.category))
@@ -379,11 +436,23 @@ function openProduct(id) {
         ${p.images.length > 1 ? `<div class="thumbs">${p.images.map((img, i) =>
           `<button data-thumb="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1}"><img src="${esc(img.url)}" alt=""></button>`).join('')}</div>` : ''}
       </div>
-      <div class="detail-info"><span class="product-cat">${esc(p.category)}</span><h2>${esc(p.name)}</h2>
-        <p class="price-row"><span class="price detail-price">${money(p.price_paise)}</span>
-        ${p.compare_at_paise && p.compare_at_paise > p.price_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</p>
+      <div class="detail-info"><span class="product-cat">${esc(p.category)}</span>
+        <div class="detail-title-row"><h2>${esc(p.name)}</h2>
+          <button type="button" class="detail-share" id="detailShare" aria-label="Share ${esc(p.name)}" title="Share">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m7.5 8 4.5-4.5L16.5 8"/><path d="M5 13v6a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6"/></svg>
+          </button></div>
+        <p class="price-row detail-price-row"><span class="price detail-price">${money(p.price_paise)}</span>
+        ${discount ? `<span class="compare detail-mrp">M.R.P.: ${money(p.compare_at_paise)}</span><span class="detail-off">${discount}% Off</span>` : ''}</p>
+        <p class="detail-taxes">Incl. of all taxes</p>
         <p class="detail-desc">${esc(cleanDescription(p.description))}</p>
         ${soldOut || p.stock <= 5 ? `<p class="stock-note${soldOut ? ' out' : ' low'}">${soldOut ? 'Sold out' : `Only ${p.stock} ready`}</p>` : ''}
+        ${colors.length ? `<div class="detail-colors">
+          <p class="detail-color-label">Color: <strong id="detailColorName">${esc(selectedColor)}</strong></p>
+          <div class="color-swatches" role="radiogroup" aria-label="Choose a colour">
+            ${colors.map((c) => `<button type="button" class="color-swatch${c.name === selectedColor ? ' selected' : ''}"
+              data-color="${esc(c.name)}" style="background:${esc(c.hex)}" role="radio"
+              aria-checked="${c.name === selectedColor}" aria-label="Color ${esc(c.name)}" title="${esc(c.name)}"></button>`).join('')}
+          </div></div>` : ''}
         <div class="detail-qty-row"><span id="detailQtyLabel">Quantity</span>
           <span class="qty detail-qty">
             <button type="button" id="detailQtyMinus" aria-label="Decrease quantity" ${soldOut ? 'disabled' : ''}>−</button>
@@ -391,8 +460,34 @@ function openProduct(id) {
             <button type="button" id="detailQtyPlus" aria-label="Increase quantity" ${soldOut ? 'disabled' : ''}>+</button>
           </span>
         </div>
+        <div class="trust-badges" aria-label="Why shop with us">
+          <div class="trust-badge"><span class="trust-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><circle cx="17.5" cy="5" r="2.6" fill="currentColor" stroke="none"/><path d="m16.4 5 .8.8 1.5-1.6" stroke="#fff" stroke-width="1.4"/></svg></span><span>Secure<br>Payments</span></div>
+          <div class="trust-badge"><span class="trust-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="5.5"/><path d="m9.6 10 1.8 1.8 3.2-3.4"/><path d="m8.8 14.8-1.6 5.7 4.8-2.4 4.8 2.4-1.6-5.7"/></svg></span><span>Assured<br>Quality</span></div>
+          <div class="trust-badge"><span class="trust-icon made-in-india"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="24" cy="24" r="16.5" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2.4 2.4"/><text x="24" y="21" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor" letter-spacing=".6">MADE</text><text x="24" y="29.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" letter-spacing="1.2">IN</text><text x="24" y="38" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor" letter-spacing=".6">INDIA</text></svg></span><span>Made In<br>India</span></div>
+          <div class="trust-badge"><span class="trust-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5h11v8H3zM14 11h3.6l3 3.2v2.3h-6.6"/><circle cx="7" cy="18.2" r="1.9"/><circle cx="17" cy="18.2" r="1.9"/><path d="M8.9 18.2h6.2"/></svg></span><span>Timely<br>Delivery</span></div>
+        </div>
+        <div class="detail-delivery">
+          <p class="detail-delivery-label">Delivery for</p>
+          ${p.make_days ? `<p class="fine detail-make-days">Made to order in ${p.make_days} day${p.make_days === 1 ? '' : 's'}, then dispatched.</p>` : ''}
+          <form class="pincode-row" id="pincodeForm" novalidate>
+            <input id="detailPincode" inputmode="numeric" autocomplete="postal-code" maxlength="6"
+              placeholder="Enter pincode to check delivery" aria-label="Enter pincode to check delivery">
+            <button type="submit" class="pincode-check" id="pincodeCheck">CHECK</button>
+          </form>
+          <p class="pincode-msg" id="pincodeMsg" aria-live="polite"></p>
+        </div>
         <button class="btn ghost wide detail-wish" id="detailWish">${state.wishlist.includes(p.id) ? 'Saved in wishlist' : 'Save to wishlist'}</button>
         <p class="fine">Free shipping over ${money(state.config.free_shipping_threshold_paise)}</p>
+      </div>
+      <div class="detail-return">
+        <details class="return-accordion">
+          <summary>Return Policy</summary>
+          <p>${esc(state.config.return_policy || 'This product is not eligible for return.')}</p>
+        </details>
+      </div>
+      <div class="detail-reviews" id="detailReviews">
+        <h3>Customer Reviews</h3>
+        <p class="fine">Loading reviews…</p>
       </div>
       ${related.length ? `<div class="detail-related">
         <h3>Related products</h3>
@@ -441,20 +536,144 @@ function openProduct(id) {
     $('#detailQtyMinus')?.addEventListener('click', () => setQty(Number(qtyInput.value) - 1));
     $('#detailQtyPlus')?.addEventListener('click', () => setQty(Number(qtyInput.value) + 1));
     qtyInput?.addEventListener('change', () => setQty(Number(qtyInput.value)));
+    $$('#productDetail [data-color]').forEach((b) => b.addEventListener('click', () => {
+      selectedColor = b.dataset.color;
+      $$('#productDetail [data-color]').forEach((x) => {
+        const on = x.dataset.color === selectedColor;
+        x.classList.toggle('selected', on); x.setAttribute('aria-checked', String(on));
+      });
+      const label = $('#detailColorName'); if (label) label.textContent = selectedColor;
+    }));
+    $('#detailShare')?.addEventListener('click', async () => {
+      const url = `${location.origin}${location.pathname}#shop`;
+      const shareData = { title: `${p.name} — Made With Love Crochet`, text: `${p.name} · ${money(p.price_paise)} · handmade crochet`, url };
+      try {
+        if (navigator.share) { await navigator.share(shareData); return; }
+        throw new Error('share unavailable');
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        try { await navigator.clipboard.writeText(url); toast('Link copied — share it anywhere'); }
+        catch { toast('Copy this link: ' + url); }
+      }
+    });
+    $('#pincodeForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#detailPincode'); const msg = $('#pincodeMsg'); const btn = $('#pincodeCheck');
+      const code = String(input.value || '').replace(/\D/g, '').slice(0, 6);
+      input.value = code;
+      const show = (text, kind) => { msg.textContent = text; msg.className = 'pincode-msg' + (kind ? ' ' + kind : ''); };
+      if (!/^\d{6}$/.test(code)) { show('Please enter a 6-digit pincode.', 'error'); input.focus(); return; }
+      btn.disabled = true; btn.textContent = 'CHECKING…'; show('Checking delivery…', '');
+      try {
+        let data = pinCache.get(code);
+        if (!data) { data = parsePostalPin(await fetchJsonTimeout(`https://api.postalpincode.in/pincode/${code}`)); pinCache.set(code, data); }
+        if (!data.ok) { show('We could not find that pincode — please check the digits and try again.', 'error'); return; }
+        const place = [data.city, data.state].filter(Boolean).join(', ');
+        let rate = shippingRateFor(data.state);
+        try {
+          const res = await api(`/api/shipping?state=${encodeURIComponent(data.state)}`);
+          if (res.shipping) {
+            rate = res.shipping;
+            const i = state.shippingRates.findIndex((r) => r.state.toLowerCase() === rate.state.toLowerCase());
+            if (i >= 0) state.shippingRates[i] = rate; else state.shippingRates.push(rate);
+          }
+        } catch { /* fall back to loaded/default rate */ }
+        if (!rate.enabled) {
+          msg.innerHTML = `<span class="delivery-line">Sorry, we do not deliver to ${esc(place)} (${esc(code)}) yet — DM us on Instagram.</span>`;
+          msg.className = 'pincode-msg error';
+          return;
+        }
+        setDeliveryState(rate.state || data.state);
+        const threshold = rate.free_shipping_threshold_paise ?? state.config.free_shipping_threshold_paise;
+        msg.innerHTML = `
+          <span class="delivery-line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5h11v8H3zM14 11h3.6l3 3.2v2.3h-6.6"/><circle cx="7" cy="18.2" r="1.9"/><circle cx="17" cy="18.2" r="1.9"/><path d="M8.9 18.2h6.2"/></svg>
+            <span>Expected delivery in ${expectedDelivery(p.make_days, rate).min}–${expectedDelivery(p.make_days, rate).max} days (${expectedDelivery(p.make_days, rate).dateRange}) to ${esc(place)} (${esc(code)})${p.make_days ? ` · Made in ${p.make_days} day${p.make_days === 1 ? '' : 's'} + delivery ${rate.days_min}–${rate.days_max} days` : ''} · Shipping ${money(rate.fee_paise)}</span></span>
+          <span class="delivery-line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h2l2.4 11h9.8l2-8H7"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17.5" cy="20" r="1.4"/></svg>
+            <span>Free Delivery above ${money(threshold)}</span></span>`;
+        msg.className = 'pincode-msg ok';
+      } catch {
+        show('Could not check right now — please try again in a moment, or DM us on Instagram.', 'error');
+      } finally { btn.disabled = false; btn.textContent = 'CHECK'; }
+    });
     $('#detailAdd')?.addEventListener('click', (e) => {
       if (soldOut) return;
       const qty = Math.max(1, Math.min(20, Math.floor(Number(qtyInput.value)) || 1));
-      closeLayers(); addToCart(p.id, qty, e.currentTarget);
+      closeLayers(); addToCart(p.id, qty, e.currentTarget, { variant: selectedColor });
     });
     $('#detailBuy')?.addEventListener('click', () => {
       if (soldOut) return;
       const qty = Math.max(1, Math.min(20, Math.floor(Number(qtyInput.value)) || 1));
-      addToCart(p.id, qty, null, { buyNow: true });
+      addToCart(p.id, qty, null, { buyNow: true, variant: selectedColor });
     });
     $('#detailWish').addEventListener('click', () => { const card=$('#productModal .modal-card'); const st=card?.scrollTop||0; toggleWishlist(p.id); draw(); if(card) card.scrollTop=st; });
     $$('#productDetail [data-related-view]').forEach((b) => b.addEventListener('click', () => openProduct(Number(b.dataset.relatedView))));
     $$('#productDetail [data-related-add]').forEach((b) => b.addEventListener('click', () => { closeLayers(); addToCart(Number(b.dataset.relatedAdd), 1, b); }));
+    loadReviews();
   };
+  const starRow = (rating) => '★★★★★'.slice(0, rating) + '☆☆☆☆☆'.slice(0, 5 - rating);
+  async function loadReviews() {
+    const box = $('#detailReviews');
+    if (!box) return;
+    let data;
+    try { data = await api(`/api/products/${p.id}/reviews`); }
+    catch { box.innerHTML = '<h3>Customer Reviews</h3><p class="fine">Reviews could not load right now.</p>'; return; }
+    if (!document.body.contains(box)) return;
+    const { summary, reviews } = data;
+    const pct = (n) => summary.count ? Math.round((n / summary.count) * 100) : 0;
+    box.innerHTML = `<h3>Customer Reviews</h3>
+      ${summary.count ? `<div class="reviews-summary">
+          <div class="reviews-average"><strong>${summary.average.toFixed(1)}</strong>
+            <span class="review-stars" aria-label="${summary.average} out of 5 stars">${starRow(Math.round(summary.average))}</span>
+            <small>${summary.count} review${summary.count === 1 ? '' : 's'}</small></div>
+          <div class="reviews-bars">${[5, 4, 3, 2, 1].map((star) => `
+            <div class="review-bar-row"><span>${star}★</span>
+              <span class="review-bar"><span style="width:${pct(summary.bars[star] || 0)}%"></span></span>
+              <span>${pct(summary.bars[star] || 0)}%</span></div>`).join('')}
+          </div></div>
+        <div class="review-list">${reviews.map((r) => `
+          <article class="review-item">
+            <div class="review-head"><strong>${esc(r.user_name || 'Customer')}</strong>
+              <span class="review-stars" aria-label="${r.rating} out of 5 stars">${starRow(r.rating)}</span></div>
+            <p>${esc(r.body)}</p>
+            <small>${new Date(r.created_at + 'Z').toLocaleDateString('en-IN')}</small>
+          </article>`).join('')}</div>`
+      : '<p class="fine">No reviews yet — be the first to review this piece.</p>'}
+      ${state.user ? `<form id="reviewForm" class="review-form">
+          <p class="review-form-title">Write a Review</p>
+          <div class="review-star-input" role="radiogroup" aria-label="Your rating">
+            ${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-review-star="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="false">☆</button>`).join('')}
+          </div>
+          <textarea id="reviewBody" maxlength="1000" placeholder="How was the quality, size, colours…?" aria-label="Your review"></textarea>
+          <div id="reviewError"></div>
+          <button class="btn primary" type="submit" id="reviewSubmit">Submit review</button>
+        </form>`
+      : `<div class="review-signin"><p class="fine">Sign in to write a review.</p>
+          <button type="button" class="btn ghost" id="reviewSignIn">Sign in</button></div>`}`;
+    let chosenRating = 0;
+    $$('#detailReviews [data-review-star]').forEach((b) => b.addEventListener('click', () => {
+      chosenRating = Number(b.dataset.reviewStar);
+      $$('#detailReviews [data-review-star]').forEach((x) => {
+        const on = Number(x.dataset.reviewStar) <= chosenRating;
+        x.textContent = on ? '★' : '☆';
+        x.setAttribute('aria-pressed', String(Number(x.dataset.reviewStar) === chosenRating));
+        x.classList.toggle('on', on);
+      });
+    }));
+    $('#reviewSignIn')?.addEventListener('click', () => { closeLayers(); renderAuth('login'); openLayer($('#authModal')); });
+    $('#reviewForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fail = (m) => { $('#reviewError').innerHTML = `<p class="form-error">${esc(m)}</p>`; };
+      const text = $('#reviewBody').value.trim();
+      if (!chosenRating) return fail('Please pick a star rating.');
+      if (text.length < 3) return fail('Please write a few words about the product.');
+      const btn = $('#reviewSubmit'); btn.disabled = true; btn.textContent = 'Posting…';
+      try {
+        await api(`/api/products/${p.id}/reviews`, { method: 'POST', body: JSON.stringify({ rating: chosenRating, body: text }) });
+        toast('Thank you for your review!');
+        loadReviews();
+      } catch (err) { btn.disabled = false; btn.textContent = 'Submit review'; fail(err.message); }
+    });
+  }
   draw(); openLayer($('#productModal')); startAuto();
   const card = $('#productModal .modal-card'); if (card) card.scrollTop = 0;
 }
@@ -510,7 +729,8 @@ function orderCard(order) {
     <strong>${esc(order.code)}</strong> <span class="status ${paid ? 'paid' : ''}">${esc(order.status.replaceAll('_', ' '))}</span>
     <span class="status ${paid ? 'paid' : ''}">${paid ? 'paid' : esc(order.payment_status)}</span>
     <p class="fine">${new Date(order.created_at + 'Z').toLocaleString('en-IN')} · ${money(order.total_paise)}</p>
-    <ul>${(order.items || []).map((i) => `<li>${esc(i.product_name)} × ${i.quantity} — ${money(i.unit_price_paise * i.quantity)}</li>`).join('')}</ul>
+    ${order.expected_delivery ? `<p class="fine">Expected delivery in ${order.expected_delivery.expected_days_min}–${order.expected_delivery.expected_days_max} days (${expectedDelivery(order.expected_delivery.make_days, { days_min: order.expected_delivery.delivery_days_min, days_max: order.expected_delivery.delivery_days_max }, new Date(order.created_at + 'Z')).dateRange})${order.expected_delivery.make_days ? ` · Made in ${order.expected_delivery.make_days} day${order.expected_delivery.make_days === 1 ? '' : 's'} + delivery ${order.expected_delivery.delivery_days_min}–${order.expected_delivery.delivery_days_max} days` : ''}</p>` : ''}
+    <ul>${(order.items || []).map((i) => `<li>${esc(i.product_name)}${i.variant ? ` (${esc(variantText(i.variant))})` : ''} × ${i.quantity} — ${money(i.unit_price_paise * i.quantity)}</li>`).join('')}</ul>
   </div>`;
 }
 
@@ -743,20 +963,45 @@ function openCheckout() {
       <label class="field">PIN code<span class="addr-wrap"><input name="pincode" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="postal-code" placeholder="e.g. 500001" role="combobox" aria-expanded="false" aria-controls="pinLocalities" aria-autocomplete="list"><ul class="addr-list" id="pinLocalities" role="listbox" aria-label="Areas for this PIN code" hidden></ul></span><small class="field-msg" data-msg-for="pincode"></small></label>
       <label class="field full">Address<span class="addr-wrap"><input name="address_line" required autocomplete="off" placeholder="House / flat, street, area — start typing for suggestions" role="combobox" aria-expanded="false" aria-controls="addrSuggestions" aria-autocomplete="list"><ul class="addr-list" id="addrSuggestions" role="listbox" aria-label="Address suggestions" hidden></ul></span><small class="field-msg" data-msg-for="address_line"></small><small class="addr-attr">Address suggestions © OpenStreetMap contributors</small></label>
       <label class="field">City<input name="city" required autocomplete="address-level2" list="cityHints"><datalist id="cityHints"></datalist><small class="field-msg" data-msg-for="city"></small></label>
-      <label class="field">State<select name="state" required autocomplete="address-level1"><option value="">Select state</option>${IN_STATES.map((st) => `<option value="${esc(st)}">${esc(st)}</option>`).join('')}</select><small class="field-msg" data-msg-for="state"></small></label>
+      <label class="field">State<select name="state" required autocomplete="address-level1"><option value="">Select state</option>${IN_STATES.map((st) => `<option value="${esc(st)}" ${st === state.deliveryState ? 'selected' : ''}>${esc(st)}</option>`).join('')}</select><small class="field-msg" data-msg-for="state"></small></label>
       <label class="field full">Notes (colour / size / gift message)<textarea name="notes"></textarea></label>
       <div class="full cart-summary">
-        ${lines.map(({ product: p, quantity }) => `<div><span>${esc(p.name)} × ${quantity}</span><span>${money(p.price_paise * quantity)}</span></div>`).join('')}
+        ${lines.map(({ product: p, quantity, variant }) => `<div><span>${esc(p.name)}${variant ? ` (${esc(variantText(variant))})` : ''} × ${quantity}</span><span>${money(p.price_paise * quantity)}</span></div>`).join('')}
         <div><span>Subtotal</span><span>${money(subtotal)}</span></div>
-        <div><span>Shipping</span><span>${shipping ? money(shipping) : 'Free'}</span></div>
-        <div class="total"><span>Total</span><span>${money(total)}</span></div>
+        <div><span id="checkoutShippingLabel">Shipping${state.deliveryState ? ` (${esc(state.deliveryState)})` : ''}</span><span id="checkoutShipping">${shipping ? money(shipping) : 'Free'}</span></div>
+        <div class="cart-delivery-days"><span id="checkoutDeliveryDays"></span><span></span></div>
+        <div class="total"><span>Total</span><span id="checkoutTotal">${money(total)}</span></div>
       </div>
       <div class="full" id="checkoutError"></div>
-      <button class="btn primary wide full" type="submit" ${state.config.payments_configured ? '' : 'disabled'}>
+      <button class="btn primary wide full" type="submit" id="checkoutPayBtn" ${state.config.payments_configured ? '' : 'disabled'}>
         ${state.config.payments_configured ? `Pay ${money(total)} with Razorpay` : 'Payments being set up'}</button>
     </form>`;
   openLayer($('#checkoutModal'));
   initAddressAssist($('#checkoutForm'));
+  const stateSelect = $('#checkoutForm [name="state"]');
+  const updateCheckoutShipping = () => {
+    const chosen = stateSelect.value;
+    const t = cartTotals(chosen || state.deliveryState);
+    const rate = t.rate;
+    $('#checkoutShippingLabel').textContent = `Shipping${chosen ? ` (${chosen})` : ''}`;
+    $('#checkoutShipping').textContent = !rate.enabled ? 'Not available' : (t.shipping ? money(t.shipping) : 'Free');
+    const exp = expectedDelivery(cartMakeDays(), rate);
+    $('#checkoutDeliveryDays').textContent = chosen
+      ? (rate.enabled ? `Expected delivery in ${exp.min}–${exp.max} days (${exp.dateRange})${exp.make ? ` · Made in ${exp.make} day${exp.make === 1 ? '' : 's'} + delivery ${rate.days_min}–${rate.days_max} days` : ''} · Free above ${money(state.config.free_shipping_threshold_paise)}`
+        : `Sorry, we do not deliver to ${chosen} yet.`)
+      : 'Select your state to see delivery time and shipping.';
+    $('#checkoutTotal').textContent = money(t.total);
+    const payBtn = $('#checkoutPayBtn');
+    if (payBtn && state.config.payments_configured) {
+      payBtn.disabled = !!chosen && !rate.enabled;
+      payBtn.textContent = chosen && !rate.enabled ? 'Delivery not available to this state' : `Pay ${money(t.total)} with Razorpay`;
+    }
+    if (chosen) setDeliveryState(chosen);
+  };
+  stateSelect.addEventListener('change', updateCheckoutShipping);
+  // PIN auto-fill sets state programmatically — poll briefly via change on city too.
+  $('#checkoutForm [name="pincode"]').addEventListener('change', () => setTimeout(updateCheckoutShipping, 900));
+  updateCheckoutShipping();
   $('#checkoutForm').addEventListener('submit', submitCheckout);
 }
 async function submitCheckout(e) {
@@ -820,6 +1065,8 @@ const adminIcons = {
   customers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="8.2" r="3.4"/><path d="M3.5 19.5c1.2-2.9 3.2-4.3 5.5-4.3s4.3 1.4 5.5 4.3"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.4c1.4.7 2.4 2 3 4.1"/></svg>',
   categories: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>',
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/></svg>',
+  shipping: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8.5h11v8H3zM14 11h3.6l3 3.2v2.3h-6.6"/><circle cx="7" cy="18.2" r="1.9"/><circle cx="17" cy="18.2" r="1.9"/></svg>',
+  reviews: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m12 4 2.3 4.9 5.4.7-4 3.7 1 5.3-4.7-2.6-4.7 2.6 1-5.3-4-3.7 5.4-.7Z"/></svg>',
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.6-2.5h5.8L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5Z"/><circle cx="12" cy="13" r="3.6"/></svg>',
 };
 let adminCache = null; // {products, orders, customers, settings}
@@ -835,13 +1082,16 @@ async function showAdmin() {
 }
 async function loadAdminData(force = false) {
   if (adminCache && !force) return adminCache;
-  const [p, o, c, s, cats] = await Promise.all([
+  const [p, o, c, s, cats, ship, revs] = await Promise.all([
     api('/api/admin/products'), api('/api/admin/orders'),
     api('/api/admin/customers'), api('/api/admin/settings'),
     api('/api/admin/categories').catch(() => api('/api/categories').catch(() => ({ categories: [] }))),
+    api('/api/admin/shipping').catch(() => api('/api/shipping').catch(() => ({ rates: [], defaults: null }))),
+    api('/api/admin/reviews').catch(() => ({ reviews: [] })),
   ]);
   adminCache = { products: p.products, orders: o.orders, customers: c.customers, settingsData: s,
-    categories: (cats.categories || []).filter((x) => x && x.name) };
+    categories: (cats.categories || []).filter((x) => x && x.name),
+    shipping: ship, reviews: revs.reviews || [] };
   return adminCache;
 }
 async function renderAdmin() {
@@ -854,7 +1104,7 @@ async function renderAdmin() {
     .reduce((sum, o) => sum + o.total_paise, 0);
   const newOrders = data.orders.filter((o) => ['confirmed', 'making'].includes(o.status)).length;
   const lowStock = data.products.filter((p) => p.stock <= 3).length;
-  const tabs = [['products', 'Products'], ['categories', 'Categories'], ['orders', 'Orders'], ['customers', 'Customers'], ['settings', 'Settings']];
+  const tabs = [['products', 'Products'], ['categories', 'Categories'], ['orders', 'Orders'], ['customers', 'Customers'], ['shipping', 'Shipping'], ['reviews', 'Reviews'], ['settings', 'Settings']];
   body.innerHTML = `
     <div class="admin-head">
       <div class="admin-hello">
@@ -887,6 +1137,8 @@ async function renderAdmin() {
   else if (state.adminTab === 'categories') renderAdminCategories(data);
   else if (state.adminTab === 'orders') renderAdminOrders(data);
   else if (state.adminTab === 'customers') renderAdminCustomers(data);
+  else if (state.adminTab === 'shipping') renderAdminShipping(data);
+  else if (state.adminTab === 'reviews') renderAdminReviews(data);
   else renderAdminSettings(data);
 }
 function stockBadge(p) {
@@ -1118,8 +1370,9 @@ async function addPhotoFiles(files) {
 }
 function openProductEditor(product) {
   const p = product || { name: '', category: CATEGORIES[0] || DEFAULT_CATEGORIES[0], price_paise: '', compare_at_paise: null,
-    stock: 10, featured: false, active: true, description: '', images: [] };
+    stock: 10, featured: false, active: true, description: '', images: [], colors: [], make_days: 0 };
   draftImages = (p.images || []).map((i) => i.url);
+  let draftColors = productColors(p);
   $('#adminEditorBody').innerHTML = `
     <h2>${product ? 'Edit product' : 'Add a new product'}</h2>
     <p class="fine">Photos upload straight from your phone or computer — no links needed.</p>
@@ -1133,6 +1386,8 @@ function openProductEditor(product) {
       <label class="field">Old price (₹, optional)<input name="compare" type="text" inputmode="decimal"
         value="${p.compare_at_paise ? p.compare_at_paise / 100 : ''}" placeholder="1099"></label>
       <label class="field">Stock ready<input name="stock" type="text" inputmode="numeric" value="${p.stock}"></label>
+      <label class="field">Days to make<input name="make_days" type="text" inputmode="numeric" value="${p.make_days || 0}">
+        <small class="fine">Making time before dispatch. 0 = ready to ship. Added to delivery days for expected delivery.</small></label>
       <label class="field">Show on home page (featured)<select name="featured">
         <option value="">No</option><option value="1" ${p.featured ? 'selected' : ''}>Yes</option></select></label>
       <label class="field">Visible in shop<select name="active">
@@ -1140,6 +1395,12 @@ function openProductEditor(product) {
         <option value="" ${p.active ? '' : 'selected'}>Hidden for now</option></select></label>
       <label class="field full">Description<textarea name="description"
         placeholder="Size, colours, making time, custom options…">${esc(p.description)}</textarea></label>
+      <div class="field full">
+        <span>Colours (optional)</span>
+        <small class="fine">Add colour choices customers can pick, e.g. Blue daisy. Leave empty if the product has no colour options.</small>
+        <div id="colorRows"></div>
+        <button type="button" class="small-btn" id="colorAdd">+ Add colour</button>
+      </div>
       <div class="field full">
         <span>Product photos</span>
         <div class="photo-drop" id="photoDrop" tabindex="0" role="button"
@@ -1164,6 +1425,37 @@ function openProductEditor(product) {
       </div>
     </form>`;
   renderDraftPhotos();
+  const renderColorRows = () => {
+    $('#colorRows').innerHTML = draftColors.map((c, i) => `
+      <div class="color-row" data-color-row="${i}">
+        <input type="color" value="${esc(c.hex)}" data-color-hex aria-label="Colour ${i + 1} shade">
+        <input type="text" value="${esc(c.name)}" data-color-name placeholder="Colour name, e.g. Blue daisy" aria-label="Colour ${i + 1} name" maxlength="40">
+        <input type="text" value="${esc(c.hex)}" data-color-hextext aria-label="Colour ${i + 1} hex code" maxlength="7" spellcheck="false">
+        <button type="button" class="small-btn danger" data-color-remove="${i}" aria-label="Remove colour ${esc(c.name || i + 1)}">Remove</button>
+      </div>`).join('');
+    $$('#colorRows [data-color-row]').forEach((row) => {
+      const i = Number(row.dataset.colorRow);
+      const picker = row.querySelector('[data-color-hex]');
+      const nameInput = row.querySelector('[data-color-name]');
+      const hexText = row.querySelector('[data-color-hextext]');
+      picker.addEventListener('input', () => { draftColors[i].hex = picker.value; hexText.value = picker.value; });
+      hexText.addEventListener('change', () => {
+        const v = hexText.value.trim().toLowerCase();
+        if (/^#[0-9a-f]{6}$/.test(v)) { draftColors[i].hex = v; picker.value = v; }
+        else hexText.value = draftColors[i].hex;
+      });
+      nameInput.addEventListener('input', () => { draftColors[i].name = nameInput.value; });
+    });
+    $$('#colorRows [data-color-remove]').forEach((b) => b.addEventListener('click', () => {
+      draftColors.splice(Number(b.dataset.colorRemove), 1); renderColorRows();
+    }));
+  };
+  renderColorRows();
+  $('#colorAdd').addEventListener('click', () => {
+    if (draftColors.length >= 12) { toast('Maximum 12 colours per product.'); return; }
+    draftColors.push({ name: '', hex: '#f6a9bf' }); renderColorRows();
+    const rows = $$('#colorRows [data-color-name]'); rows[rows.length - 1]?.focus();
+  });
   const drop = $('#photoDrop'); const input = $('#photoInput');
   drop.addEventListener('click', () => input.click());
   drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
@@ -1186,6 +1478,12 @@ function openProductEditor(product) {
     const price = Math.round(Number(f.price) * 100);
     if (!Number.isFinite(price) || price <= 0) return fail('Enter a price in ₹, like 899.');
     if (!draftImages.length) return fail('Add at least one photo — tap the upload box above.');
+    const makeDays = Math.floor(Number(f.make_days || 0));
+    if (!Number.isInteger(makeDays) || makeDays < 0 || makeDays > 60) return fail('Days to make must be a whole number between 0 and 60.');
+    const colors = draftColors.map((c) => ({ name: String(c.name || '').trim(), hex: String(c.hex || '').toLowerCase() }))
+      .filter((c) => c.name || c.hex !== '#f6a9bf');
+    if (colors.some((c) => !c.name)) return fail('Give every colour a name, or remove that colour row.');
+    if (new Set(colors.map((c) => c.name.toLowerCase())).size !== colors.length) return fail('Each colour name can be used only once.');
     const btn = $('#productSaveBtn');
     btn.disabled = true; btn.textContent = 'Saving…';
     try {
@@ -1196,7 +1494,7 @@ function openProductEditor(product) {
           price_paise: price,
           compare_at_paise: f.compare ? Math.round(Number(f.compare) * 100) : null,
           stock: Math.max(0, Math.floor(Number(f.stock) || 0)),
-          featured: !!f.featured, active: !!f.active, images: draftImages,
+          featured: !!f.featured, active: !!f.active, images: draftImages, colors, make_days: makeDays,
         }),
       });
       toast(product ? 'Product saved' : 'Product added to your shop');
@@ -1219,7 +1517,7 @@ function renderAdminOrders(data) {
       <p class="admin-order-customer">${esc(o.customer_name)} · ${esc(o.email)} · ${esc(o.phone)}<br>
       <span class="fine">${esc(o.address_line)}, ${esc(o.city)}, ${esc(o.state)} ${esc(o.pincode)}${o.notes ? ` · Note: ${esc(o.notes)}` : ''}</span></p>
       <ul class="admin-order-items">${(o.items || []).map((i) =>
-        `<li>${esc(i.product_name)} × ${i.quantity} — ${money(i.unit_price_paise * i.quantity)}</li>`).join('')}</ul>
+        `<li>${esc(i.product_name)}${i.variant ? ` (${esc(variantText(i.variant))})` : ''} × ${i.quantity} — ${money(i.unit_price_paise * i.quantity)}</li>`).join('')}</ul>
       <label class="field admin-status">Order status<select data-order-status="${o.id}">
         ${['pending_payment', 'confirmed', 'making', 'shipped', 'delivered', 'cancelled', 'payment_failed']
           .map((s) => `<option value="${s}" ${o.status === s ? 'selected' : ''}>${s.replaceAll('_', ' ')}</option>`).join('')}
@@ -1252,6 +1550,93 @@ function renderAdminCustomers(data) {
         <h3>No customers yet</h3><p>People who create an account in your shop will appear here.</p></div>`}
   </div>`;
 }
+function renderAdminShipping(data) {
+  const ship = data.shipping || { rates: [], defaults: null };
+  const defaults = ship.defaults || { fee_paise: state.config.shipping_fee_paise, days_min: 4, days_max: 7,
+    free_shipping_threshold_paise: state.config.free_shipping_threshold_paise };
+  const rates = IN_STATES.map((st) => (ship.rates || []).find((r) => r.state === st) ||
+    { state: st, fee_paise: defaults.fee_paise, days_min: defaults.days_min, days_max: defaults.days_max, enabled: true });
+  $('#adminTabBody').innerHTML = `<div class="admin-panel">
+    <div class="admin-cat-head"><h3>Shipping by state</h3>
+      <p class="fine">Charge and delivery days for every state/UT. Checkout and the product pincode check use these.
+      Turn a state off to stop delivering there. Free delivery still applies above the threshold.</p></div>
+    <form id="shippingForm">
+      <div class="form-grid">
+        <label class="field">Default shipping (₹)<input name="default_fee" inputmode="decimal" value="${defaults.fee_paise / 100}"></label>
+        <label class="field">Free delivery above (₹)<input name="free_threshold" inputmode="decimal" value="${defaults.free_shipping_threshold_paise / 100}"></label>
+        <label class="field">Default delivery days (min)<input name="default_days_min" inputmode="numeric" value="${defaults.days_min}"></label>
+        <label class="field">Default delivery days (max)<input name="default_days_max" inputmode="numeric" value="${defaults.days_max}"></label>
+      </div>
+      <div class="shipping-table" role="table" aria-label="Shipping charges by state">
+        <div class="shipping-row shipping-head" role="row"><span>State / UT</span><span>Shipping ₹</span><span>Days min</span><span>Days max</span><span>Deliver?</span></div>
+        ${rates.map((r) => `<div class="shipping-row" role="row" data-ship-state="${esc(r.state)}">
+          <span class="shipping-state">${esc(r.state)}</span>
+          <input data-ship-fee inputmode="decimal" value="${r.fee_paise / 100}" aria-label="Shipping charge for ${esc(r.state)} in rupees">
+          <input data-ship-min inputmode="numeric" value="${r.days_min}" aria-label="Minimum delivery days for ${esc(r.state)}">
+          <input data-ship-max inputmode="numeric" value="${r.days_max}" aria-label="Maximum delivery days for ${esc(r.state)}">
+          <label class="shipping-enabled"><input type="checkbox" data-ship-enabled ${r.enabled ? 'checked' : ''} aria-label="Deliver to ${esc(r.state)}"><span>${r.enabled ? 'Yes' : 'No'}</span></label>
+        </div>`).join('')}
+      </div>
+      <div id="shippingError"></div>
+      <button class="btn primary wide" type="submit" id="shippingSave">Save shipping rates</button>
+    </form></div>`;
+  $$('#shippingForm [data-ship-enabled]').forEach((box) => box.addEventListener('change', () => {
+    box.nextElementSibling.textContent = box.checked ? 'Yes' : 'No';
+  }));
+  $('#shippingForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target).entries());
+    const fail = (m) => { $('#shippingError').innerHTML = `<p class="form-error">${esc(m)}</p>`; };
+    const payloadRates = [];
+    for (const row of $$('#shippingForm [data-ship-state]')) {
+      const fee = Math.round(Number(row.querySelector('[data-ship-fee]').value) * 100);
+      const daysMin = Math.floor(Number(row.querySelector('[data-ship-min]').value));
+      const daysMax = Math.floor(Number(row.querySelector('[data-ship-max]').value));
+      if (!Number.isFinite(fee) || fee < 0) return fail(`Enter a valid shipping charge for ${row.dataset.shipState}.`);
+      if (!Number.isInteger(daysMin) || daysMin < 1 || !Number.isInteger(daysMax) || daysMax < daysMin) {
+        return fail(`Delivery days for ${row.dataset.shipState} must be a valid range (min ≤ max).`);
+      }
+      payloadRates.push({ state: row.dataset.shipState, fee_paise: fee, days_min: daysMin, days_max: daysMax,
+        enabled: row.querySelector('[data-ship-enabled]').checked });
+    }
+    const btn = $('#shippingSave'); btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      await api('/api/admin/shipping', { method: 'PUT', body: JSON.stringify({
+        rates: payloadRates,
+        default_fee_paise: Math.round(Number(f.default_fee) * 100),
+        default_days_min: Math.floor(Number(f.default_days_min)),
+        default_days_max: Math.floor(Number(f.default_days_max)),
+        free_shipping_threshold_paise: Math.round(Number(f.free_threshold) * 100),
+      }) });
+      toast('Shipping rates saved');
+      adminCache = null; await loadConfig(); renderAdmin();
+    } catch (err) { btn.disabled = false; btn.textContent = 'Save shipping rates'; fail(err.message); }
+  });
+}
+function renderAdminReviews(data) {
+  const reviews = data.reviews || [];
+  $('#adminTabBody').innerHTML = `<div class="admin-panel">
+    <div class="admin-cat-head"><h3>Customer reviews</h3>
+      <p class="fine">Real reviews from signed-in customers. Delete any that are spam or abusive.</p></div>
+    ${reviews.length ? `<div class="admin-review-list">${reviews.map((r) => `
+      <article class="admin-review">
+        <div><strong>${esc(r.product_name || 'Product')}</strong>
+          <span class="review-stars" aria-label="${r.rating} out of 5 stars">${'★★★★★'.slice(0, r.rating)}${'☆☆☆☆☆'.slice(0, 5 - r.rating)}</span>
+          <br><small>${esc(r.user_name || 'Customer')} · ${new Date(r.created_at + 'Z').toLocaleDateString('en-IN')}</small>
+          <p>${esc(r.body)}</p></div>
+        <button class="small-btn danger" data-review-delete="${r.id}">Delete</button>
+      </article>`).join('')}</div>`
+    : `<div class="admin-empty"><span class="admin-empty-icon">${adminIcons.reviews}</span>
+        <h3>No reviews yet</h3><p>When customers review a product, it appears here and on the product page.</p></div>`}
+  </div>`;
+  $$('#adminTabBody [data-review-delete]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Delete this review?')) return;
+    try {
+      await api(`/api/admin/reviews/${b.dataset.reviewDelete}`, { method: 'DELETE' });
+      toast('Review deleted'); adminCache = null; renderAdmin();
+    } catch (err) { toast(err.message); }
+  }));
+}
 function renderAdminSettings(data) {
   const { settings: s, razorpay_configured, razorpay_key_id_source, owner_emails, email_configured, email_from } = data.settingsData;
   $('#adminTabBody').innerHTML = `<div class="admin-panel">
@@ -1273,6 +1658,8 @@ function renderAdminSettings(data) {
         <input name="razorpay_key_id" value="${esc(s.razorpay_key_id || '')}" placeholder="rzp_live_…"></label>
       <label class="field">Free shipping over (₹)<input name="free_shipping" inputmode="decimal" value="${Number(s.free_shipping_threshold_paise || 99900) / 100}"></label>
       <label class="field">Shipping fee (₹)<input name="shipping_fee" inputmode="decimal" value="${Number(s.shipping_fee_paise || 7900) / 100}"></label>
+      <label class="field full">Return policy (shown on every product)
+        <textarea name="return_policy" maxlength="2000" placeholder="This product is not eligible for return.">${esc(s.return_policy || 'This product is not eligible for return.')}</textarea></label>
       <div class="field full"><span>Owner emails (dashboard access)</span>
         <p class="fine">${(owner_emails && owner_emails.length ? owner_emails : [state.user.email]).map(esc).join(' · ')}<br>
         Managed by Muse in Cloudflare — ask to add or remove an owner.</p></div>
@@ -1287,6 +1674,7 @@ function renderAdminSettings(data) {
         store_name: f.store_name, instagram_url: f.instagram_url, razorpay_key_id: f.razorpay_key_id,
         free_shipping_threshold_paise: String(Math.round(Number(f.free_shipping) * 100)),
         shipping_fee_paise: String(Math.round(Number(f.shipping_fee) * 100)),
+        return_policy: f.return_policy,
       }) });
       toast('Settings saved'); adminCache = null; await loadConfig(); renderAdmin();
     } catch (err) { $('#settingsError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
@@ -1434,6 +1822,11 @@ async function loadConfig() {
     state.config = await api('/api/config');
     $('#topFree').textContent = money(state.config.free_shipping_threshold_paise);
   } catch { /* keep defaults; checkout will show setup state */ }
+  try {
+    const data = await api('/api/shipping');
+    if (Array.isArray(data.rates)) state.shippingRates = data.rates;
+    renderCart();
+  } catch { /* default flat fee still works */ }
 }
 async function loadCategories() {
   try {
