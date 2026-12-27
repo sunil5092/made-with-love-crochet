@@ -84,9 +84,12 @@ const isOwner = (user, env) => !!user &&
   (user.role === 'owner' || adminEmails(env).includes(user.email.toLowerCase()));
 const publicUser = (u, env) => ({ id: u.id, name: u.name, email: u.email, role: isOwner(u, env) ? 'owner' : u.role, created_at: u.created_at });
 
-async function readJson(request) {
+async function readJson(request, maxLength = 100000) {
   const text = await request.text();
-  if (text.length > 100000) throw new Error('Request too large');
+  if (text.length > maxLength) {
+    const e = new Error('Photos are too large together. Use fewer or smaller photos (max 8, each auto-resized).');
+    e.status = 413; throw e;
+  }
   if (!text) return {};
   return JSON.parse(text);
 }
@@ -395,7 +398,7 @@ export async function onRequest(context) {
 
       if ((method === 'POST' && route === 'admin/products') ||
           (method === 'PUT' && parts[1] === 'products' && parts[2])) {
-        const body = await readJson(request);
+        const body = await readJson(request, 6500000);
         const name = clean(body.name, 120);
         const category = clean(body.category, 80);
         const description = clean(body.description, 1200);
@@ -403,12 +406,25 @@ export async function onRequest(context) {
         const compare = body.compare_at_paise == null || body.compare_at_paise === ''
           ? null : Math.round(Number(body.compare_at_paise));
         const stock = Math.floor(Number(body.stock || 0));
-        const images = (Array.isArray(body.images) ? body.images : [])
-          .map((i) => clean(typeof i === 'string' ? i : i.url, 600))
-          .filter((u) => /^https:\/\//.test(u)).slice(0, 8);
+        const rawImages = (Array.isArray(body.images) ? body.images : [])
+          .map((i) => String(typeof i === 'string' ? i : (i && i.url) || '').trim())
+          .filter(Boolean).slice(0, 8);
+        const images = [];
+        for (const u of rawImages) {
+          if (/^https:\/\/\S+$/.test(u) && u.length <= 600) { images.push(u); continue; }
+          const m = u.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+          if (m) {
+            const decodedBytes = Math.floor(m[2].length * 3 / 4);
+            if (decodedBytes > 600 * 1024) {
+              return err('One photo is too large (over 600 KB after resizing). Please use a smaller photo.', 413, 'image_too_large');
+            }
+            images.push(u); continue;
+          }
+          return err('Photos must be uploaded images (JPG/PNG/WebP) or https image links.');
+        }
         if (!name || !category || !Number.isFinite(price) || price < 0 ||
             !Number.isFinite(stock) || stock < 0 || !images.length) {
-          return err('Name, category, valid price, stock and at least one https image URL are required.');
+          return err('Name, category, valid price, stock and at least one photo are required.');
         }
         const slug = clean(body.slug, 120).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') ||
           name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -467,7 +483,9 @@ export async function onRequest(context) {
 
       if (method === 'GET' && route === 'admin/customers') {
         const customers = (await env.DB.prepare(
-          'SELECT id, name, email, role, created_at FROM users ORDER BY created_at DESC LIMIT 200').all()).results || [];
+          `SELECT u.id, u.name, u.email, u.role, u.created_at, COUNT(o.id) AS orders_count
+           FROM users u LEFT JOIN orders o ON o.user_id = u.id OR o.email = u.email
+           GROUP BY u.id ORDER BY u.created_at DESC LIMIT 200`).all()).results || [];
         return json({ customers });
       }
 
@@ -477,6 +495,7 @@ export async function onRequest(context) {
           settings: cfg.settings,
           razorpay_configured: !!(cfg.keyId && cfg.keySecret),
           razorpay_key_id_source: env.RAZORPAY_KEY_ID ? 'environment' : (cfg.settings.razorpay_key_id ? 'settings' : 'not set'),
+          owner_emails: adminEmails(env),
         });
       }
 
@@ -503,6 +522,7 @@ export async function onRequest(context) {
     return err('Not found.', 404);
   } catch (e) {
     if (e instanceof SyntaxError) return err('Invalid JSON body.');
+    if (e && e.status === 413) return err(e.message, 413, 'payload_too_large');
     return err('Something went wrong. Please try again.', 500);
   }
 }

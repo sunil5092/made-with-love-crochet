@@ -47,7 +47,7 @@ function renderCounts() {
 
 function openLayer(el) { el.hidden = false; $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; }
 function closeLayers() {
-  ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal'].forEach((s) => { $(s).hidden = true; });
+  ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal'].forEach((s) => { $(s).hidden = true; });
   $('#scrim').hidden = true; document.body.style.overflow = '';
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeLayers(); });
@@ -270,7 +270,7 @@ function renderAuth(mode = 'login') {
       ${state.user.role === 'owner' ? '<p><button class="btn primary wide" id="openAdmin">Open owner dashboard</button></p>' : ''}
       <button class="btn ghost wide" id="signOut">Sign out</button>`;
     $('#signOut').addEventListener('click', () => {
-      state.token = ''; state.user = null; localStorage.removeItem('mwl_token');
+      state.token = ''; state.user = null; adminCache = null; localStorage.removeItem('mwl_token');
       $('#admin').hidden = true; closeLayers(); toast('Signed out');
     });
     const adminBtn = $('#openAdmin');
@@ -398,126 +398,388 @@ async function submitCheckout(e) {
   }
 }
 
-/* ---- Admin ---- */
+/* ---- Admin (owner dashboard) ---- */
+const adminIcons = {
+  products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5.5 8.5h13l-1.1 11a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8l-1.1-11Z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/></svg>',
+  orders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3.5h12V21l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4Z"/><path d="M9 8h6M9 12h6"/></svg>',
+  customers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="8.2" r="3.4"/><path d="M3.5 19.5c1.2-2.9 3.2-4.3 5.5-4.3s4.3 1.4 5.5 4.3"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.4c1.4.7 2.4 2 3 4.1"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.6-2.5h5.8L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5Z"/><circle cx="12" cy="13" r="3.6"/></svg>',
+};
+let adminCache = null; // {products, orders, customers, settings}
+let draftImages = [];  // urls (data: or https:) for the product being edited
+let adminProductQuery = '';
+
 async function showAdmin() {
   if (!state.user) { renderAuth('login'); openLayer($('#authModal')); toast('Sign in as the owner first.'); return; }
   if (state.user.role !== 'owner') { toast('Owner access only.'); return; }
   $('#admin').hidden = false;
-  document.querySelector('#admin').scrollIntoView({ behavior: 'smooth' });
+  document.querySelector('#admin').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   renderAdmin();
 }
+async function loadAdminData(force = false) {
+  if (adminCache && !force) return adminCache;
+  const [p, o, c, s] = await Promise.all([
+    api('/api/admin/products'), api('/api/admin/orders'),
+    api('/api/admin/customers'), api('/api/admin/settings'),
+  ]);
+  adminCache = { products: p.products, orders: o.orders, customers: c.customers, settingsData: s };
+  return adminCache;
+}
 async function renderAdmin() {
-  $$('[data-admin-tab]').forEach((b) => b.classList.toggle('active', b.dataset.adminTab === state.adminTab));
   const body = $('#adminBody');
-  body.innerHTML = '<div class="admin-panel"><p>Loading…</p></div>';
-  try {
-    if (state.adminTab === 'products') {
-      const { products } = await api('/api/admin/products');
-      body.innerHTML = `<div class="admin-panel">
-        <h3>Add / edit product</h3>
-        <form id="productForm" class="form-grid">
-          <input type="hidden" name="id">
-          <label class="field">Name<input name="name" required></label>
-          <label class="field">Category<select name="category">${CATEGORIES.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
-          <label class="field">Price (₹)<input name="price" type="text" inputmode="decimal" required></label>
-          <label class="field">Compare-at price (₹, optional)<input name="compare" type="text" inputmode="decimal"></label>
-          <label class="field">Stock<input name="stock" type="text" inputmode="numeric" value="10"></label>
-          <label class="field">Featured<select name="featured"><option value="">No</option><option value="1">Yes</option></select></label>
-          <label class="field full">Description<textarea name="description"></textarea></label>
-          <label class="field full">Image URLs (one per line, up to 8)<textarea name="images" required placeholder="https://…"></textarea></label>
-          <div class="full" id="productFormError"></div>
-          <button class="btn primary full" type="submit">Save product</button>
-        </form>
-        <h3>All products (${products.length})</h3>
-        <div style="overflow:auto"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th></th></tr></thead>
-        <tbody>${products.map((p) => `<tr><td><strong>${esc(p.name)}</strong><br><small>${p.images.length} photos${p.active ? '' : ' · hidden'}</small></td>
-          <td>${esc(p.category)}</td><td>${money(p.price_paise)}</td><td>${p.stock}</td>
-          <td><button class="small-btn" data-edit="${p.id}">Edit</button>
-          <button class="small-btn danger" data-delete="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table></div></div>`;
-      $('#productForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const f = Object.fromEntries(new FormData(e.target).entries());
-        const payload = {
-          name: f.name, category: f.category, description: f.description,
-          price_paise: Math.round(Number(f.price) * 100),
-          compare_at_paise: f.compare ? Math.round(Number(f.compare) * 100) : null,
-          stock: Math.floor(Number(f.stock) || 0), featured: !!f.featured, active: true,
-          images: f.images.split('\n').map((s) => s.trim()).filter(Boolean),
-        };
-        try {
-          await api(f.id ? `/api/admin/products/${f.id}` : '/api/admin/products',
-            { method: f.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
-          toast('Product saved'); await loadProducts(); renderAdmin();
-        } catch (err) { $('#productFormError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
-      });
-      $$('#adminBody [data-edit]').forEach((b) => b.addEventListener('click', () => {
-        const p = products.find((x) => x.id === Number(b.dataset.edit));
-        const form = $('#productForm');
-        form.id.value = p.id; form.name.value = p.name; form.category.value = p.category;
-        form.price.value = p.price_paise / 100; form.compare.value = p.compare_at_paise ? p.compare_at_paise / 100 : '';
-        form.stock.value = p.stock; form.featured.value = p.featured ? '1' : '';
-        form.description.value = p.description; form.images.value = p.images.map((i) => i.url).join('\n');
-        form.scrollIntoView({ behavior: 'smooth' });
-      }));
-      $$('#adminBody [data-delete]').forEach((b) => b.addEventListener('click', async () => {
-        if (!confirm('Delete this product?')) return;
-        await api(`/api/admin/products/${b.dataset.delete}`, { method: 'DELETE' });
-        toast('Product deleted'); await loadProducts(); renderAdmin();
-      }));
-    } else if (state.adminTab === 'orders') {
-      const { orders } = await api('/api/admin/orders');
-      body.innerHTML = `<div class="admin-panel"><h3>Orders (${orders.length})</h3>
-        ${orders.length ? orders.map((o) => `<div class="order-card">
-          <strong>${esc(o.code)}</strong> · ${esc(o.customer_name)} · ${esc(o.email)} · ${esc(o.phone)}<br>
-          <span class="fine">${esc(o.address_line)}, ${esc(o.city)}, ${esc(o.state)} ${esc(o.pincode)}</span>
-          ${orderCard(o)}
-          <label class="field">Status<select data-order-status="${o.id}">
-            ${['pending_payment','confirmed','making','shipped','delivered','cancelled','payment_failed']
-              .map((s) => `<option ${o.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-          </select></label></div>`).join('') : '<p>No orders yet.</p>'}</div>`;
-      $$('#adminBody [data-order-status]').forEach((sel) => sel.addEventListener('change', async () => {
-        await api(`/api/admin/orders/${sel.dataset.orderStatus}`,
-          { method: 'PATCH', body: JSON.stringify({ status: sel.value }) });
-        toast('Order status updated');
-      }));
-    } else if (state.adminTab === 'customers') {
-      const { customers } = await api('/api/admin/customers');
-      body.innerHTML = `<div class="admin-panel"><h3>Customers (${customers.length})</h3>
-        <div style="overflow:auto"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
-        <tbody>${customers.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td>${esc(c.role)}</td>
-        <td>${new Date(c.created_at + 'Z').toLocaleDateString('en-IN')}</td></tr>`).join('')}</tbody></table></div></div>`;
-    } else {
-      const data = await api('/api/admin/settings');
-      const s = data.settings;
-      body.innerHTML = `<div class="admin-panel"><h3>Settings</h3>
-        <p class="${data.razorpay_configured ? 'form-ok' : 'form-error'}">
-          Razorpay is ${data.razorpay_configured ? 'connected' : 'not fully connected yet'} (Key ID source: ${esc(data.razorpay_key_id_source)}).
-          The Key Secret and webhook secret live only in Cloudflare environment variables — never paste them here or in GitHub.</p>
-        <form id="settingsForm" class="form-grid">
-          <label class="field">Store name<input name="store_name" value="${esc(s.store_name || '')}"></label>
-          <label class="field">Instagram URL<input name="instagram_url" value="${esc(s.instagram_url || '')}"></label>
-          <label class="field full">Razorpay Key ID (public, rzp_test_… / rzp_live_…)<input name="razorpay_key_id" value="${esc(s.razorpay_key_id || '')}" placeholder="rzp_live_…"></label>
-          <label class="field">Free shipping over (₹)<input name="free_shipping" value="${Number(s.free_shipping_threshold_paise || 99900) / 100}"></label>
-          <label class="field">Shipping fee (₹)<input name="shipping_fee" value="${Number(s.shipping_fee_paise || 7900) / 100}"></label>
-          <div class="full" id="settingsError"></div>
-          <button class="btn primary full" type="submit">Save settings</button>
-        </form></div>`;
-      $('#settingsForm').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const f = Object.fromEntries(new FormData(e.target).entries());
-        try {
-          await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
-            store_name: f.store_name, instagram_url: f.instagram_url, razorpay_key_id: f.razorpay_key_id,
-            free_shipping_threshold_paise: String(Math.round(Number(f.free_shipping) * 100)),
-            shipping_fee_paise: String(Math.round(Number(f.shipping_fee) * 100)),
-          }) });
-          toast('Settings saved'); await loadConfig(); renderAdmin();
-        } catch (err) { $('#settingsError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
-      });
+  if (!adminCache) body.innerHTML = '<div class="admin-panel"><p>Loading your dashboard…</p></div>';
+  let data;
+  try { data = await loadAdminData(); }
+  catch (e) { body.innerHTML = `<div class="admin-panel"><p class="form-error">${esc(e.message)}</p></div>`; return; }
+  const revenue = data.orders.filter((o) => o.payment_status === 'paid')
+    .reduce((sum, o) => sum + o.total_paise, 0);
+  const newOrders = data.orders.filter((o) => ['confirmed', 'making'].includes(o.status)).length;
+  const lowStock = data.products.filter((p) => p.stock <= 3).length;
+  const tabs = [['products', 'Products'], ['orders', 'Orders'], ['customers', 'Customers'], ['settings', 'Settings']];
+  body.innerHTML = `
+    <div class="admin-head">
+      <div class="admin-hello">
+        <span class="admin-avatar" aria-hidden="true">${heartSvg}</span>
+        <div><h2>Owner dashboard</h2>
+        <p>${esc(data.settingsData.settings.store_name || 'Made With Love Crochet')} · signed in as ${esc(state.user.email)}</p></div>
+      </div>
+      <button class="btn primary" id="adminAddProduct">+ Add product</button>
+    </div>
+    <div class="stat-grid">
+      <button class="stat-card" data-goto-tab="products"><span class="stat-icon">${adminIcons.products}</span>
+        <strong>${data.products.length}</strong><small>Products${lowStock ? ` · ${lowStock} low stock` : ''}</small></button>
+      <button class="stat-card" data-goto-tab="orders"><span class="stat-icon">${adminIcons.orders}</span>
+        <strong>${data.orders.length}</strong><small>Orders${newOrders ? ` · ${newOrders} to make` : ''}</small></button>
+      <button class="stat-card" data-goto-tab="customers"><span class="stat-icon">${adminIcons.customers}</span>
+        <strong>${data.customers.length}</strong><small>Customers</small></button>
+      <div class="stat-card"><span class="stat-icon">${heartSvg}</span>
+        <strong>${money(revenue)}</strong><small>Revenue (paid orders)</small></div>
+    </div>
+    <nav class="admin-tabs" aria-label="Dashboard sections">
+      ${tabs.map(([key, label]) => `<button data-admin-tab="${key}" class="${state.adminTab === key ? 'active' : ''}"
+        aria-current="${state.adminTab === key}">${adminIcons[key]}<span>${label}</span></button>`).join('')}
+    </nav>
+    <div id="adminTabBody"></div>`;
+  $$('#adminBody [data-admin-tab], #adminBody [data-goto-tab]').forEach((b) => b.addEventListener('click', () => {
+    state.adminTab = b.dataset.adminTab || b.dataset.gotoTab; renderAdmin();
+  }));
+  $('#adminAddProduct').addEventListener('click', () => openProductEditor(null));
+  if (state.adminTab === 'products') renderAdminProducts(data);
+  else if (state.adminTab === 'orders') renderAdminOrders(data);
+  else if (state.adminTab === 'customers') renderAdminCustomers(data);
+  else renderAdminSettings(data);
+}
+function stockBadge(p) {
+  if (!p.active) return '<span class="pill muted">Hidden</span>';
+  if (p.stock <= 0) return '<span class="pill danger">Sold out</span>';
+  if (p.stock <= 3) return `<span class="pill warn">Only ${p.stock} left</span>`;
+  return `<span class="pill ok">${p.stock} in stock</span>`;
+}
+function renderAdminProducts(data) {
+  const el = $('#adminTabBody');
+  const q = adminProductQuery.toLowerCase();
+  const items = data.products.filter((p) => !q || `${p.name} ${p.category}`.toLowerCase().includes(q));
+  el.innerHTML = `<div class="admin-panel">
+    <div class="admin-toolbar">
+      <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="adminProductSearch" type="search" placeholder="Search your products…" value="${esc(adminProductQuery)}" aria-label="Search products"></label>
+      <button class="btn primary" id="adminAddProduct2">+ Add product</button>
+    </div>
+    ${items.length ? `<div class="admin-product-grid">${items.map((p) => `
+      <article class="admin-product">
+        <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.name)}" loading="lazy">
+        <div class="admin-product-body">
+          <strong>${esc(p.name)}</strong>
+          <small>${esc(p.category)} · ${p.images.length} photo${p.images.length === 1 ? '' : 's'}${p.featured ? ' · ★ featured' : ''}</small>
+          <div class="admin-product-meta"><span class="price">${money(p.price_paise)}</span>${stockBadge(p)}</div>
+          <div class="admin-product-actions">
+            <button class="small-btn" data-edit="${p.id}">✎ Edit</button>
+            <button class="small-btn danger" data-delete="${p.id}">Delete</button>
+          </div>
+        </div>
+      </article>`).join('')}</div>`
+    : `<div class="admin-empty"><span class="admin-empty-icon">${adminIcons.camera}</span>
+        <h3>${data.products.length ? 'No products match that search' : 'No products yet'}</h3>
+        <p>${data.products.length ? 'Try another name or category.' : 'Add your first crochet piece — photo, price, done. It appears in the shop instantly.'}</p>
+        ${data.products.length ? '' : '<button class="btn primary" id="adminAddProduct3">+ Add your first product</button>'}</div>`}
+  </div>`;
+  $('#adminProductSearch').addEventListener('input', (e) => {
+    adminProductQuery = e.target.value;
+    const pos = e.target.selectionStart;
+    renderAdminProducts(data);
+    const input = $('#adminProductSearch'); input.focus(); input.setSelectionRange(pos, pos);
+  });
+  ['#adminAddProduct2', '#adminAddProduct3'].forEach((s) => { const b = $(s); if (b) b.addEventListener('click', () => openProductEditor(null)); });
+  $$('#adminTabBody [data-edit]').forEach((b) => b.addEventListener('click', () =>
+    openProductEditor(data.products.find((x) => x.id === Number(b.dataset.edit)))));
+  $$('#adminTabBody [data-delete]').forEach((b) => b.addEventListener('click', async () => {
+    const p = data.products.find((x) => x.id === Number(b.dataset.delete));
+    if (!confirm(`Delete “${p.name}”? Customers will no longer see it.`)) return;
+    try {
+      await api(`/api/admin/products/${p.id}`, { method: 'DELETE' });
+      toast('Product deleted'); adminCache = null; await loadProducts(); renderAdmin();
+    } catch (err) { toast(err.message); }
+  }));
+}
+
+/* ---- Product editor with photo upload ---- */
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let quality = 0.82;
+      let dataUrl = canvas.toDataURL('image/jpeg', quality);
+      while (dataUrl.length > 780000 && quality > 0.45) { // ~585KB decoded cap
+        quality -= 0.1; dataUrl = canvas.toDataURL('image/jpeg', quality);
+      }
+      resolve(dataUrl);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('could not read that image')); };
+    img.src = url;
+  });
+}
+function renderDraftPhotos() {
+  const wrap = $('#photoGrid');
+  if (!wrap) return;
+  wrap.innerHTML = draftImages.map((url, i) => `
+    <figure class="photo-thumb" draggable="true" data-photo-index="${i}">
+      <img src="${esc(url)}" alt="Product photo ${i + 1}">
+      ${i === 0 ? '<span class="cover-badge">Cover</span>' : ''}
+      <button type="button" class="photo-remove" data-photo-remove="${i}" aria-label="Remove photo ${i + 1}">×</button>
+      <figcaption>
+        <button type="button" data-photo-move="${i}|-1" ${i === 0 ? 'disabled' : ''} aria-label="Move photo ${i + 1} earlier">←</button>
+        ${i === 0 ? '<span>Cover photo</span>' : `<button type="button" data-photo-cover="${i}">Make cover</button>`}
+        <button type="button" data-photo-move="${i}|1" ${i === draftImages.length - 1 ? 'disabled' : ''} aria-label="Move photo ${i + 1} later">→</button>
+      </figcaption>
+    </figure>`).join('');
+  $('#photoCount').textContent = `${draftImages.length} of 8 photos · first photo is the cover customers see`;
+  $$('#photoGrid [data-photo-remove]').forEach((b) => b.addEventListener('click', () => {
+    draftImages.splice(Number(b.dataset.photoRemove), 1); renderDraftPhotos();
+  }));
+  $$('#photoGrid [data-photo-move]').forEach((b) => b.addEventListener('click', () => {
+    const [i, d] = b.dataset.photoMove.split('|').map(Number);
+    [draftImages[i], draftImages[i + d]] = [draftImages[i + d], draftImages[i]];
+    renderDraftPhotos();
+  }));
+  $$('#photoGrid [data-photo-cover]').forEach((b) => b.addEventListener('click', () => {
+    const [img] = draftImages.splice(Number(b.dataset.photoCover), 1);
+    draftImages.unshift(img); renderDraftPhotos();
+  }));
+  $$('#photoGrid .photo-thumb').forEach((thumb) => {
+    thumb.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/plain', thumb.dataset.photoIndex));
+    thumb.addEventListener('dragover', (e) => e.preventDefault());
+    thumb.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const from = Number(e.dataTransfer.getData('text/plain'));
+      const to = Number(thumb.dataset.photoIndex);
+      if (Number.isInteger(from) && from !== to) {
+        const [img] = draftImages.splice(from, 1);
+        draftImages.splice(to, 0, img); renderDraftPhotos();
+      }
+    });
+  });
+}
+async function addPhotoFiles(files) {
+  const status = $('#photoStatus');
+  const list = [...files];
+  if (!list.length) return;
+  let added = 0;
+  for (const file of list) {
+    if (draftImages.length >= 8) { status.innerHTML = '<p class="form-error">Maximum 8 photos per product — extra photos were skipped.</p>'; break; }
+    if (!file.type.startsWith('image/')) {
+      status.innerHTML = `<p class="form-error">“${esc(file.name)}” is not an image — skipped. Use JPG, PNG or WebP photos.</p>`; continue;
     }
-  } catch (e) {
-    body.innerHTML = `<div class="admin-panel"><p class="form-error">${esc(e.message)}</p></div>`;
+    if (file.size > 15 * 1024 * 1024) {
+      status.innerHTML = `<p class="form-error">“${esc(file.name)}” is over 15 MB — please use a smaller photo.</p>`; continue;
+    }
+    status.innerHTML = `<p class="form-ok">Preparing photo ${added + 1} of ${list.length}…</p>`;
+    try {
+      draftImages.push(await compressImage(file)); added++;
+      renderDraftPhotos();
+    } catch {
+      status.innerHTML = `<p class="form-error">Could not read “${esc(file.name)}” — try a JPG or PNG.</p>`;
+    }
   }
+  if (added) status.innerHTML = `<p class="form-ok">${added} photo${added === 1 ? '' : 's'} added — resized automatically for fast loading.</p>`;
+}
+function openProductEditor(product) {
+  const p = product || { name: '', category: CATEGORIES[0], price_paise: '', compare_at_paise: null,
+    stock: 10, featured: false, active: true, description: '', images: [] };
+  draftImages = (p.images || []).map((i) => i.url);
+  $('#adminEditorBody').innerHTML = `
+    <h2>${product ? 'Edit product' : 'Add a new product'}</h2>
+    <p class="fine">Photos upload straight from your phone or computer — no links needed.</p>
+    <form id="productForm" class="form-grid" novalidate>
+      <label class="field full">Product name<input name="name" required value="${esc(p.name)}" placeholder="e.g. Amigurumi Bunny"></label>
+      <label class="field">Category<select name="category">${CATEGORIES.map((c) =>
+        `<option ${c === p.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label class="field">Price (₹)<input name="price" type="text" inputmode="decimal" required
+        value="${p.price_paise === '' ? '' : p.price_paise / 100}" placeholder="899"></label>
+      <label class="field">Old price (₹, optional)<input name="compare" type="text" inputmode="decimal"
+        value="${p.compare_at_paise ? p.compare_at_paise / 100 : ''}" placeholder="1099"></label>
+      <label class="field">Stock ready<input name="stock" type="text" inputmode="numeric" value="${p.stock}"></label>
+      <label class="field">Show on home page (featured)<select name="featured">
+        <option value="">No</option><option value="1" ${p.featured ? 'selected' : ''}>Yes</option></select></label>
+      <label class="field">Visible in shop<select name="active">
+        <option value="1" ${p.active ? 'selected' : ''}>Yes, visible</option>
+        <option value="" ${p.active ? '' : 'selected'}>Hidden for now</option></select></label>
+      <label class="field full">Description<textarea name="description"
+        placeholder="Size, colours, making time, custom options…">${esc(p.description)}</textarea></label>
+      <div class="field full">
+        <span>Product photos</span>
+        <div class="photo-drop" id="photoDrop" tabindex="0" role="button"
+             aria-label="Upload product photos">
+          <span class="photo-drop-icon">${adminIcons.camera}</span>
+          <strong>Tap to upload photos</strong>
+          <small>or drag &amp; drop here · up to 8 · resized automatically</small>
+          <input type="file" id="photoInput" accept="image/*" multiple hidden>
+        </div>
+        <p class="fine" id="photoCount"></p>
+        <div class="photo-grid" id="photoGrid"></div>
+        <div id="photoStatus" aria-live="polite"></div>
+        <div class="photo-url-row">
+          <input id="photoUrlInput" type="url" placeholder="…or paste an image link (https://)" aria-label="Paste image URL">
+          <button type="button" class="small-btn" id="photoUrlAdd">Add link</button>
+        </div>
+      </div>
+      <div class="full" id="productFormError"></div>
+      <div class="full editor-actions">
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button class="btn primary" type="submit" id="productSaveBtn">${product ? 'Save changes' : 'Add product to shop'}</button>
+      </div>
+    </form>`;
+  renderDraftPhotos();
+  const drop = $('#photoDrop'); const input = $('#photoInput');
+  drop.addEventListener('click', () => input.click());
+  drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => { addPhotoFiles(input.files); input.value = ''; });
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('dragging'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('dragging'); }));
+  drop.addEventListener('drop', (e) => addPhotoFiles(e.dataTransfer.files));
+  $('#photoUrlAdd').addEventListener('click', () => {
+    const url = $('#photoUrlInput').value.trim();
+    if (!/^https:\/\//.test(url)) { $('#photoStatus').innerHTML = '<p class="form-error">Paste a full https:// image link.</p>'; return; }
+    if (draftImages.length >= 8) { $('#photoStatus').innerHTML = '<p class="form-error">Maximum 8 photos per product.</p>'; return; }
+    draftImages.push(url); $('#photoUrlInput').value = ''; renderDraftPhotos();
+    $('#photoStatus').innerHTML = '<p class="form-ok">Photo link added.</p>';
+  });
+  $('#productForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target).entries());
+    const fail = (msg) => { $('#productFormError').innerHTML = `<p class="form-error">${esc(msg)}</p>`; };
+    if (!f.name.trim()) return fail('Give the product a name.');
+    const price = Math.round(Number(f.price) * 100);
+    if (!Number.isFinite(price) || price <= 0) return fail('Enter a price in ₹, like 899.');
+    if (!draftImages.length) return fail('Add at least one photo — tap the upload box above.');
+    const btn = $('#productSaveBtn');
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      await api(product ? `/api/admin/products/${product.id}` : '/api/admin/products', {
+        method: product ? 'PUT' : 'POST',
+        body: JSON.stringify({
+          name: f.name.trim(), category: f.category, description: f.description,
+          price_paise: price,
+          compare_at_paise: f.compare ? Math.round(Number(f.compare) * 100) : null,
+          stock: Math.max(0, Math.floor(Number(f.stock) || 0)),
+          featured: !!f.featured, active: !!f.active, images: draftImages,
+        }),
+      });
+      toast(product ? 'Product saved' : 'Product added to your shop');
+      closeLayers(); adminCache = null; await loadProducts(); renderAdmin();
+    } catch (err) { btn.disabled = false; btn.textContent = 'Save product'; fail(err.message); }
+  });
+  openLayer($('#adminModal'));
+  $('#productForm [name="name"]').focus();
+}
+
+function renderAdminOrders(data) {
+  const el = $('#adminTabBody');
+  el.innerHTML = `<div class="admin-panel">
+    ${data.orders.length ? data.orders.map((o) => `<article class="admin-order">
+      <div class="admin-order-head">
+        <div><strong>${esc(o.code)}</strong> <span class="pill ${o.payment_status === 'paid' ? 'ok' : 'warn'}">${o.payment_status === 'paid' ? 'Paid' : esc(o.payment_status.replaceAll('_', ' '))}</span>
+        <br><small>${new Date(o.created_at + 'Z').toLocaleString('en-IN')}</small></div>
+        <strong class="price">${money(o.total_paise)}</strong>
+      </div>
+      <p class="admin-order-customer">${esc(o.customer_name)} · ${esc(o.email)} · ${esc(o.phone)}<br>
+      <span class="fine">${esc(o.address_line)}, ${esc(o.city)}, ${esc(o.state)} ${esc(o.pincode)}${o.notes ? ` · Note: ${esc(o.notes)}` : ''}</span></p>
+      <ul class="admin-order-items">${(o.items || []).map((i) =>
+        `<li>${esc(i.product_name)} × ${i.quantity} — ${money(i.unit_price_paise * i.quantity)}</li>`).join('')}</ul>
+      <label class="field admin-status">Order status<select data-order-status="${o.id}">
+        ${['pending_payment', 'confirmed', 'making', 'shipped', 'delivered', 'cancelled', 'payment_failed']
+          .map((s) => `<option value="${s}" ${o.status === s ? 'selected' : ''}>${s.replaceAll('_', ' ')}</option>`).join('')}
+      </select></label>
+    </article>`).join('')
+    : `<div class="admin-empty"><span class="admin-empty-icon">${adminIcons.orders}</span>
+        <h3>No orders yet</h3><p>When a customer pays with UPI or card, their order appears here with address and items.</p></div>`}
+  </div>`;
+  $$('#adminTabBody [data-order-status]').forEach((sel) => sel.addEventListener('change', async () => {
+    try {
+      await api(`/api/admin/orders/${sel.dataset.orderStatus}`,
+        { method: 'PATCH', body: JSON.stringify({ status: sel.value }) });
+      const order = data.orders.find((o) => o.id === Number(sel.dataset.orderStatus));
+      if (order) order.status = sel.value;
+      toast('Order status updated');
+    } catch (err) { toast(err.message); renderAdmin(); }
+  }));
+}
+function renderAdminCustomers(data) {
+  $('#adminTabBody').innerHTML = `<div class="admin-panel">
+    ${data.customers.length ? `<div class="admin-customer-list">${data.customers.map((c) => `
+      <article class="admin-customer">
+        <span class="admin-avatar small" aria-hidden="true">${esc(c.name.trim().charAt(0).toUpperCase() || '?')}</span>
+        <div><strong>${esc(c.name)}</strong> ${c.role === 'owner' ? '<span class="pill ok">Owner</span>' : ''}
+        <br><small>${esc(c.email)}</small></div>
+        <div class="admin-customer-meta"><strong>${c.orders_count ?? 0}</strong><small>order${c.orders_count === 1 ? '' : 's'}</small>
+        <small>joined ${new Date(c.created_at + 'Z').toLocaleDateString('en-IN')}</small></div>
+      </article>`).join('')}</div>`
+    : `<div class="admin-empty"><span class="admin-empty-icon">${adminIcons.customers}</span>
+        <h3>No customers yet</h3><p>People who create an account in your shop will appear here.</p></div>`}
+  </div>`;
+}
+function renderAdminSettings(data) {
+  const { settings: s, razorpay_configured, razorpay_key_id_source, owner_emails } = data.settingsData;
+  $('#adminTabBody').innerHTML = `<div class="admin-panel">
+    <div class="settings-card ${razorpay_configured ? 'ok' : 'warn'}">
+      <strong>${razorpay_configured ? '✓ Payments connected' : 'Payments not connected yet'}</strong>
+      <p>Razorpay Key ID source: ${esc(razorpay_key_id_source)}. UPI &amp; card only — no COD.
+      The Key Secret lives only in Cloudflare — never paste it here or in GitHub.</p>
+    </div>
+    <form id="settingsForm" class="form-grid">
+      <label class="field">Store name<input name="store_name" value="${esc(s.store_name || '')}"></label>
+      <label class="field">Instagram URL<input name="instagram_url" value="${esc(s.instagram_url || '')}"></label>
+      <label class="field full">Razorpay Key ID (public — rzp_test_… / rzp_live_…)
+        <input name="razorpay_key_id" value="${esc(s.razorpay_key_id || '')}" placeholder="rzp_live_…"></label>
+      <label class="field">Free shipping over (₹)<input name="free_shipping" inputmode="decimal" value="${Number(s.free_shipping_threshold_paise || 99900) / 100}"></label>
+      <label class="field">Shipping fee (₹)<input name="shipping_fee" inputmode="decimal" value="${Number(s.shipping_fee_paise || 7900) / 100}"></label>
+      <div class="field full"><span>Owner emails (dashboard access)</span>
+        <p class="fine">${(owner_emails && owner_emails.length ? owner_emails : [state.user.email]).map(esc).join(' · ')}<br>
+        Managed by Muse in Cloudflare — ask to add or remove an owner.</p></div>
+      <div class="full" id="settingsError"></div>
+      <button class="btn primary full" type="submit">Save settings</button>
+    </form></div>`;
+  $('#settingsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
+        store_name: f.store_name, instagram_url: f.instagram_url, razorpay_key_id: f.razorpay_key_id,
+        free_shipping_threshold_paise: String(Math.round(Number(f.free_shipping) * 100)),
+        shipping_fee_paise: String(Math.round(Number(f.shipping_fee) * 100)),
+      }) });
+      toast('Settings saved'); adminCache = null; await loadConfig(); renderAdmin();
+    } catch (err) { $('#settingsError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
+  });
 }
 
 /* ---- Wiring + boot ---- */
@@ -530,7 +792,6 @@ $('#wishlistBtn').addEventListener('click', () => {
   toast(state.wishlistOnly ? 'Showing your wishlist' : 'Showing all pieces');
 });
 $('#ownerLink').addEventListener('click', showAdmin);
-$$('[data-admin-tab]').forEach((b) => b.addEventListener('click', () => { state.adminTab = b.dataset.adminTab; renderAdmin(); }));
 $('#searchInput').addEventListener('input', (e) => { state.query = e.target.value.trim(); renderProducts(); });
 $('#sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; renderProducts(); });
 $('#trackForm').addEventListener('submit', async (e) => {
