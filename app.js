@@ -177,7 +177,17 @@ function syncChromeHeight() {
   const nav = $('.site-header .nav');
   if (!header || !nav) return;
   const root = document.documentElement.style;
-  root.setProperty('--nav-h', `${nav.offsetHeight}px`);
+  /* --nav-h is the sheet top while product/menu is open, so it must be
+     the collapsed header's actual bottom edge, not just the nav row:
+     the header also has a 1px bottom border (and the search <form>
+     used to add its UA margin). Once collapsed and settled, measure
+     the real bottom; otherwise predict it as nav + border, since the
+     ticker/search collapse to zero height/margin/padding in CSS. */
+  const borderBottom = parseFloat(getComputedStyle(header).borderBottomWidth) || 0;
+  const collapsedBottom = (chromeCollapsed && !chromeTransitioning)
+    ? header.getBoundingClientRect().bottom
+    : nav.offsetHeight + borderBottom;
+  root.setProperty('--nav-h', `${collapsedBottom}px`);
   if (!chromeCollapsed && !chromeTransitioning) {
     const ticker = $('.site-header .topbar');
     const search = $('#headerSearch');

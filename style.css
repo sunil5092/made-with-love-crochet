@@ -2441,7 +2441,47 @@ footer.site-footer{
   .footer-grid{grid-template-columns:1fr;gap:1.9rem}
   .footer-main img.footer-logo{width:72px!important;height:72px!important;max-width:72px!important}
 }
-body.product-open #productModal{top:calc(var(--nav-h) - 2px)!important}
 #productModal .modal-card{margin-top:0!important;padding-top:0!important}
 #productModal .ref-detail{margin-top:0!important;padding-top:0!important}
 #productModal .gallery-main-wrap{margin-top:0!important}
+
+/* ===== No white gap below header when product/menu open =====
+   Root causes fixed here:
+   1. The product close button was position:sticky + float:right with
+      margin:.7rem .7rem -44px 0. .ref-detail is display:grid, which
+      establishes a BFC, and a BFC box must not overlap a float's margin
+      box -- so the whole detail grid was pushed below the float's net
+      ~11px margin box, leaving a white strip (card background) above
+      the gallery. The close button is now a fixed overlay, out of flow.
+   2. The search <form> kept its UA margin-bottom (1em), so the
+      collapsed header was taller than the nav row --nav-h measured.
+      Margin is zeroed and collapsed ticker/search take no space.
+   3. --nav-h is now measured in app.js as the collapsed header's real
+      bottom edge (nav + border), so sheet/drawer tops touch it exactly. */
+.header-search{margin:0}
+body.product-open .site-header .topbar,body.menu-open .site-header .topbar,
+body.product-open .header-search,body.menu-open .header-search{
+  height:0;max-height:0;margin:0;padding:0!important;border:0;overflow:hidden;
+}
+#productModal{padding:0!important}
+#productModal .modal-card{margin:0!important;padding:0!important}
+@media(min-width:761px){#productModal .modal-card{margin:0 auto!important}}
+#productDetail{margin:0;padding:0}
+#productModal .ref-detail{margin:0!important;padding:0 1.4rem!important}
+#productModal .gallery-main-wrap{margin:0!important}
+#productModal .gallery-main{display:block;margin:0}
+@media(max-width:760px){
+  #productModal .ref-detail{padding:0!important}
+}
+/* Close overlays the gallery, stays visible while the sheet scrolls,
+   and never pushes content down. Right offset tracks the centred
+   980px desktop sheet; on mobile the sheet is full-width. */
+#productModal .modal-close{
+  position:fixed;float:none;margin:0;z-index:6;
+  top:calc(var(--sheet-top) + .7rem);
+  right:calc(max(0px,(100vw - 980px) / 2) + .7rem);
+  transition:top .38s var(--ease-smooth);
+}
+@media(prefers-reduced-motion:reduce){
+  #productModal .modal-close{transition:none!important}
+}
