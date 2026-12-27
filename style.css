@@ -2673,3 +2673,49 @@ body.menu-cats-open .menu-brand a{font-size:.72rem}
 .product-close[hidden]{display:none!important}
 @media(min-width:761px){.product-close{right:calc(max(0px,(100vw - 980px) / 2) + 12px)!important}}
 #ownerLink[hidden],#menuOwner[hidden]{display:none!important}
+
+/* ===== Desktop product view (min-width:761px only; mobile untouched) =====
+   Was: single column in the 980px sheet, so the square gallery rendered
+   ~935px tall. Now: gallery left (~45%, height capped ~560px, sticky,
+   thumbs under it), details right scrolling past it in the sheet,
+   return/reviews continue in the right column, related full width
+   below, buy bar sticky at the bottom of the details column. */
+@media(min-width:761px){
+  #productModal .modal-card{width:min(980px,100vw)!important;max-width:980px!important;margin:0 auto!important}
+  #productModal .ref-detail{
+    grid-template-columns:minmax(0,45%) minmax(0,1fr)!important;
+    grid-template-rows:auto auto auto auto;
+    column-gap:1.6rem;row-gap:1rem;
+    padding:1.4rem 1.6rem 1.6rem!important;
+    align-items:start;align-content:start;
+  }
+  /* Gallery left, sticky while details scroll; thumbs ride under it */
+  #productModal .detail-gallery{
+    grid-column:1;grid-row:1/4;min-width:0;
+    position:sticky;top:1.4rem;align-self:start;
+  }
+  #productModal .gallery-slide .gallery-main{
+    width:100%;aspect-ratio:auto;object-fit:cover;
+    height:min(560px,calc((min(980px,100vw) - 4.8rem) * .5625),max(300px,calc(100dvh - var(--nav-h) - 160px)));
+  }
+  #productModal .ref-detail .thumbs{margin-top:.65rem;padding:0}
+  /* Details right */
+  #productModal .detail-info{grid-column:2;grid-row:1;min-width:0;padding:0}
+  #productModal .detail-title-row{padding-right:3.2rem}
+  #productModal .detail-return{grid-column:2;grid-row:2;margin:0;min-width:0}
+  #productModal .detail-reviews{grid-column:2;grid-row:3;margin:0;min-width:0;padding-bottom:5.5rem}
+  /* Related below, full sheet width */
+  #productModal .detail-related{grid-column:1/-1;grid-row:4;margin:0;min-width:0}
+  /* Buy bar: under the details column, sticky to sheet bottom while
+     details scroll, settles below reviews before related */
+  #productModal .detail-buybar{
+    grid-column:2;grid-row:1/4;align-self:end;
+    position:sticky;bottom:0;z-index:4;
+    display:grid;grid-template-columns:1fr 1fr;gap:.6rem;
+    width:100%!important;margin:0;padding:.8rem 0 .2rem;
+    background:#ffffff;box-shadow:0 -12px 24px rgba(255,255,255,.94);
+  }
+  #productModal .detail-buybar .detail-action{width:100%}
+  /* Close × top-right of the centred sheet (reaffirmed) */
+  .product-close{right:calc(max(0px,(100vw - 980px) / 2) + 12px)!important}
+}
