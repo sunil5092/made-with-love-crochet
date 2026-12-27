@@ -78,8 +78,10 @@ async function authUser(request, env) {
     .bind(payload.sub).first();
   return user || null;
 }
+const adminEmails = (env) => [env.ADMIN_EMAIL, env.ADMIN_EMAILS]
+  .filter(Boolean).join(',').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 const isOwner = (user, env) => !!user &&
-  (user.role === 'owner' || (!!env.ADMIN_EMAIL && user.email.toLowerCase() === String(env.ADMIN_EMAIL).toLowerCase()));
+  (user.role === 'owner' || adminEmails(env).includes(user.email.toLowerCase()));
 const publicUser = (u, env) => ({ id: u.id, name: u.name, email: u.email, role: isOwner(u, env) ? 'owner' : u.role, created_at: u.created_at });
 
 async function readJson(request) {
@@ -216,7 +218,7 @@ export async function onRequest(context) {
       if (password.length < 8) return err('Password must be at least 8 characters.');
       const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
       if (existing) return err('An account with this email already exists. Please sign in.', 409);
-      const role = env.ADMIN_EMAIL && email === String(env.ADMIN_EMAIL).toLowerCase() ? 'owner' : 'customer';
+      const role = adminEmails(env).includes(email) ? 'owner' : 'customer';
       const passwordHash = await hashPassword(password);
       const res = await env.DB.prepare(
         'INSERT INTO users(name, email, password_hash, role) VALUES (?, ?, ?, ?)')

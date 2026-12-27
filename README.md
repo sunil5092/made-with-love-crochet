@@ -42,7 +42,7 @@ Pages project → **Settings → Variables and Secrets** (Production). Add as **
 | Name | Value |
 |---|---|
 | `AUTH_SECRET` | A long random string (e.g. generate 48+ random characters). Signs login tokens. |
-| `ADMIN_EMAIL` | The owner's email. Registering with this email gives owner dashboard access. |
+| `ADMIN_EMAILS` | The owner's email. Registering with this email gives owner dashboard access. |
 | `RAZORPAY_KEY_ID` | From Razorpay Dashboard → Settings → API Keys (`rzp_test_…` first, then `rzp_live_…`). |
 | `RAZORPAY_KEY_SECRET` | Razorpay Key Secret. **Server-only — never put this in code or GitHub.** |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret you set when creating the Razorpay webhook (step 5). |
@@ -58,7 +58,7 @@ Razorpay Dashboard → **Settings → Webhooks → Add webhook**:
 Test with Razorpay **test keys** and test UPI/card first. Go live only after a full test order is verified in the Owner Dashboard. Complete Razorpay KYC to accept real payments.
 
 ### 6. Owner access
-1. Open the live site → account icon → **Create account** using the exact `ADMIN_EMAIL` address.
+1. Open the live site → account icon → **Create account** using the exact `ADMIN_EMAILS` address.
 2. That account gets the **owner** role → footer **Owner dashboard**.
 3. Replace sample products: edit name, category, price, stock, description and image URLs (up to 8 photos per product). The Razorpay **Key ID** (public only) can also be set in Dashboard → Settings.
 
@@ -75,4 +75,4 @@ npx wrangler pages dev .
 - Passwords: PBKDF2 (100k iterations, WebCrypto). Sessions: HS256 JWT signed with `AUTH_SECRET`.
 - Razorpay orders are created server-side; payment signature and webhook signature are verified server-side before any order is marked paid.
 - Key Secret / webhook secret / `AUTH_SECRET` exist only as Cloudflare secrets. Never commit them, never paste them in chat.
-- All D1 queries are parameterized; admin APIs require owner role or `ADMIN_EMAIL` match.
+- All D1 queries are parameterized; admin APIs require owner role or `ADMIN_EMAILS` match.
