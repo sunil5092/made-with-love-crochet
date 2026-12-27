@@ -1250,3 +1250,11 @@ img.brand-logo{width:46px!important;height:46px!important;max-width:46px!importa
 .menu-head img.brand-logo{width:56px!important;height:56px!important;max-width:56px!important}
 img.footer-logo{width:72px!important;height:72px!important;max-width:72px!important}
 @media(max-width:760px){img.brand-logo{width:40px!important;height:40px!important;max-width:40px!important}.menu-head img.brand-logo{width:52px!important;height:52px!important;max-width:52px!important}img.footer-logo{width:60px!important;height:60px!important;max-width:60px!important}}
+
+/* Logo hanging by crochet yarn, gentle swing */
+.logo{position:relative;overflow:visible}
+.logo img.brand-logo{transform-origin:50% -18px;animation:logoSwing 4.5s ease-in-out infinite;position:relative;z-index:1}
+.logo::before{content:"";position:absolute;left:20px;top:-16px;width:3px;height:22px;border-radius:3px;background:repeating-linear-gradient(45deg,#daa18e 0 3px,#b98a6a 3px 6px);transform-origin:50% 0;animation:logoSwing 4.5s ease-in-out infinite;z-index:0}
+@keyframes logoSwing{0%,100%{transform:rotate(4deg)}50%{transform:rotate(-4deg)}}
+@media(max-width:760px){.logo::before{left:18px}}
+@media(prefers-reduced-motion:reduce){.logo img.brand-logo,.logo::before{animation:none}}
