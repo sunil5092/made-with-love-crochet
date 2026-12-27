@@ -1096,3 +1096,14 @@ footer .fine{color:rgba(253,240,226,.72)}
   .menu-drawer,.menu-drawer.open{transition:none}
   .menu-link,.menu-chev{transition:none}
 }
+
+/* Instagram card row (owner pick C) */
+.hero-cta{display:flex;flex-direction:column;gap:.7rem;align-items:stretch;max-width:420px}
+.hero-cta .btn.primary{width:100%;text-align:center}
+.ig-card{display:flex;align-items:center;gap:.8rem;background:rgba(255,255,255,.95);border:1.5px solid rgba(228,163,161,.7);border-radius:16px;padding:.65rem .9rem;text-decoration:none;color:#84364b;box-shadow:0 8px 20px rgba(156,66,88,.14);transition:transform .15s ease}
+.ig-card:hover{transform:translateY(-2px)}
+.ig-card-icon{width:40px;height:40px;flex:0 0 auto;border-radius:12px;background:linear-gradient(140deg,#e4a3a1,#bf684c);color:#fff;display:grid;place-items:center;font-size:1.25rem}
+.ig-card-text{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.ig-card-text strong{font-size:.95rem}
+.ig-card-text small{font-size:.85rem;font-weight:800;color:#9c4258;white-space:nowrap}
+.ig-card-arrow{margin-left:auto;font-size:1.4rem;color:#bf684c}
