@@ -985,3 +985,13 @@ footer .fine{color:rgba(253,240,226,.72)}
   .hero-art .hero-shape-3 .hero-featured-badge,.hero-art .hero-shape-4 .hero-featured-badge{left:50%;top:.3rem}
 }
 @media(max-width:420px){.hero-art{grid-template-rows:repeat(3,104px)}.hero-art .hero-shape{height:104px!important}.hero-art .hero-shape-1{height:100%!important}}
+
+/* Hero E: three overlapping circles, middle biggest */
+.hero-art{display:flex!important;align-items:center;justify-content:center;gap:0;max-width:560px;margin-inline:auto}
+.hero-art .hero-shape{border-radius:50%!important;height:auto!important;padding:.45rem;flex:0 0 auto;position:relative}
+.hero-art .hero-shape img{border-radius:50%!important;width:100%;height:100%!important;aspect-ratio:1/1!important;object-fit:cover}
+.hero-art .hero-shape-1,.hero-art .hero-shape-3{width:34%;z-index:1}
+.hero-art .hero-shape-2{width:44%;z-index:2;margin-inline:-4%}
+.hero-art .hero-shape figcaption{bottom:-.4rem;font-size:.78rem}
+.hero-art .hero-featured-badge{left:50%!important;transform:translateX(-50%);top:.2rem;white-space:nowrap}
+@media(max-width:760px){.hero-art{max-width:420px;padding-bottom:1.2rem}.hero-art .hero-shape figcaption{font-size:.64rem;padding:.2rem .45rem;bottom:-.55rem}.hero-art .hero-featured-badge{font-size:.56rem;top:0}}
