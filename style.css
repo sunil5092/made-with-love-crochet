@@ -2261,3 +2261,44 @@ html,body{overflow-x:hidden}
 #productModal .gallery-main-wrap{touch-action:pan-y}
 .footer-ig{width:48px;height:48px;border-radius:14px;background:linear-gradient(45deg,#f9ce34 0%,#ee2a7b 55%,#6228d7 100%);color:#fff!important;box-shadow:0 8px 20px rgba(238,42,123,.35)}
 .footer-ig svg{width:27px;height:27px;stroke-width:2}
+
+/* Reference intro under hero arch (replaces Instagram card) */
+.hero-intro{
+  position:relative;width:min(680px,100%);margin:1.6rem auto 0;
+  padding:2.2rem 1.5rem 2rem;text-align:center;border-radius:28px;
+  background:
+    repeating-radial-gradient(circle at 50% 0%,rgba(246,169,191,.22) 0 34px,rgba(255,255,255,.14) 34px 68px,transparent 68px 108px),
+    linear-gradient(170deg,#ffe6ee 0%,#ffd9e4 55%,#ffeef3 100%);
+  border:1px solid rgba(255,255,255,.75);
+  box-shadow:0 14px 34px rgba(214,61,110,.10);
+}
+.hero-intro-kicker{
+  margin:0;font-family:Fraunces,Georgia,serif;font-size:1.15rem;
+  font-weight:500;color:#3d2430;letter-spacing:.01em;
+}
+.hero-intro-title{
+  margin:.35rem 0 0;font-family:Fraunces,Georgia,serif;
+  font-size:clamp(1.9rem,6.5vw,2.9rem);font-weight:700;
+  letter-spacing:.04em;line-height:1.12;color:#2e1a24;
+}
+.hero-intro-text{
+  margin:1rem auto 0;max-width:34rem;font-size:.98rem;
+  line-height:1.65;color:#4a2c3a;
+}
+.hero-intro-btn{
+  display:flex;align-items:center;justify-content:center;gap:.5rem;
+  width:100%;max-width:30rem;margin:1.5rem auto 0;
+  padding:1rem 1.5rem;border-radius:999px;background:#fff;
+  color:#2e1a24;font-weight:600;font-size:1rem;text-decoration:none;
+  box-shadow:0 8px 22px rgba(214,61,110,.14);
+  transition:transform .35s cubic-bezier(.22,.9,.28,1),box-shadow .35s ease;
+}
+.hero-intro-btn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(214,61,110,.20)}
+.hero-intro-btn:active{transform:translateY(0)}
+.hero-intro-btn:focus-visible{outline:3px solid #e75480;outline-offset:3px}
+@media(max-width:760px){
+  .hero-intro{margin-top:1.25rem;padding:1.9rem 1.15rem 1.7rem;border-radius:24px}
+  .hero-intro-text{font-size:.94rem}
+  .hero-intro-btn{padding:.95rem 1.25rem}
+}
+@media(prefers-reduced-motion:reduce){.hero-intro-btn{transition:none}}
