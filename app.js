@@ -115,12 +115,17 @@ function flyToBag(sourceBtn) {
 })();
 
 function renderHero() {
-  const picks = state.products.filter((p) => p.featured).slice(0, 3);
-  const fallback = state.products.slice(0, 3);
-  const items = picks.length ? picks : fallback;
+  const featured = state.products.filter((p) => p.featured);
+  const rest = state.products.filter((p) => !p.featured);
+  const items = [...featured, ...rest].slice(0, 3);
   $('#heroArt').innerHTML = items.map((p, i) => `
-    <figure class="float-card" style="--fd:${i * 0.9}s"><img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
+    <figure class="float-card hero-product" style="--fd:${i * 0.9}s" data-hero-product="${p.id}" role="button" tabindex="0" aria-label="View ${esc(p.name)}, ${money(p.price_paise)} — tap to add to bag"><img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
     <figcaption>${esc(p.name)}<span>${money(p.price_paise)}</span></figcaption></figure>`).join('');
+  $$('#heroArt [data-hero-product]').forEach((el) => {
+    const open = () => openProduct(Number(el.dataset.heroProduct));
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  });
 }
 function renderCategories() {
   const tiles = CATEGORIES.map((cat, ci) => {

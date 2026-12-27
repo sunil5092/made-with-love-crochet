@@ -557,3 +557,6 @@ button.stat-card:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
 @media (max-width:760px) and (prefers-reduced-motion:reduce){
   .mobile-nav{transition:none}
 }
+.hero-product{cursor:pointer}
+.hero-product:focus-visible{outline:3px solid rgba(164,74,94,.65);outline-offset:3px}
+.hero-product:active{scale:.98}
