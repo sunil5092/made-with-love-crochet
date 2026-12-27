@@ -1030,3 +1030,11 @@ footer .fine{color:rgba(253,240,226,.72)}
 .category-mini.active .cat-mini-photo{border-color:#e4a3a1}
 @media(max-width:760px){#categoryGrid{grid-template-columns:repeat(4,1fr);gap:.55rem}.category-mini{padding:.7rem .25rem .6rem;border-radius:16px}.cat-mini-photo{width:48px;height:48px}.category-mini strong{font-size:.72rem}.category-mini small{font-size:.66rem}}
 @media(max-width:380px){#categoryGrid{grid-template-columns:repeat(3,1fr)}}
+
+/* Shop by category: text tabs (owner pick F) */
+#categoryGrid{display:flex!important;flex-wrap:nowrap;gap:1.4rem;justify-content:flex-start;overflow-x:auto!important;padding:.2rem .2rem 0;scrollbar-width:none;border-bottom:2px solid rgba(228,163,161,.45)}
+#categoryGrid::-webkit-scrollbar{display:none}
+.category-tab{flex:0 0 auto;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:.7rem .1rem;font:inherit;font-weight:900;font-size:1rem;color:#84364b;cursor:pointer;white-space:nowrap;transition:color .2s ease,border-color .2s ease}
+.category-tab:hover{color:#9c4258}
+.category-tab.active{color:#9c4258;border-bottom-color:#bf684c}
+@media(min-width:900px){#categoryGrid{justify-content:center}}

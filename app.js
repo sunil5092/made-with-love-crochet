@@ -133,9 +133,8 @@ function renderHero() {
 function renderCategories() {
   const grid = $('#categoryGrid');
   const allActive = state.category === 'All';
-  const card = (cat, label, count, active, img) => `<button class="category-mini${active ? ' active' : ''}" data-category="${esc(cat)}" aria-pressed="${active}" aria-label="Shop ${esc(label)}, ${count} pieces"><span class="cat-mini-photo">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : '<span aria-hidden="true">♥</span>'}</span><strong>${esc(label)}</strong><small>${count} piece${count === 1 ? '' : 's'}</small></button>`;
-  grid.innerHTML = card('All', 'All pieces', state.products.length, allActive, state.products[0]?.images[0]?.url || '') +
-    CATEGORIES.map((cat) => { const items = state.products.filter((p) => p.category === cat); return card(cat, cat, items.length, state.category === cat, items[0]?.images[0]?.url || ''); }).join('');
+  const tab = (cat, label, active) => `<button class="category-tab${active ? ' active' : ''}" data-category="${esc(cat)}" aria-pressed="${active}">${esc(label)}</button>`;
+  grid.innerHTML = tab('All', 'All', allActive) + CATEGORIES.map((cat) => tab(cat, cat, state.category === cat)).join('');
   $$('#categoryGrid [data-category]').forEach((btn) => btn.addEventListener('click', () => {
     setCategory(btn.dataset.category);
     document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
