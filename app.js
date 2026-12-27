@@ -115,21 +115,103 @@ function flyToBag(sourceBtn) {
   hero.addEventListener('pointerleave', () => { art.style.transform = ''; });
 })();
 
+let heroCarouselCleanup = null;
 function renderHero() {
+  if (heroCarouselCleanup) { heroCarouselCleanup(); heroCarouselCleanup = null; }
+  const art = $('#heroArt');
   const featured = state.products.filter((p) => p.featured);
   const rest = state.products.filter((p) => !p.featured);
-  const items = [...featured, ...rest].slice(0, 3);
-  const ordered = items.length===3 ? [items[1],items[0],items[2]] : items;
-  $('#heroArt').innerHTML = ordered.map((p, i) => `
-    <figure class="float-card hero-product hero-shape hero-shape-${i + 1}" style="--fd:${i * 0.9}s" data-hero-product="${p.id}" role="button" tabindex="0" aria-label="Featured: ${esc(p.name)}, ${money(p.price_paise)} — tap to view and add to bag">
-      <span class="hero-featured-badge"><span aria-hidden="true">★</span> Featured</span>
-      <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
-      <figcaption>${esc(p.name)}<span>${money(p.price_paise)}</span></figcaption></figure>`).join('');
-  $$('#heroArt [data-hero-product]').forEach((el) => {
-    const open = () => openProduct(Number(el.dataset.heroProduct));
-    el.addEventListener('click', open);
-    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  const items = [...featured, ...rest].slice(0, 5);
+  if (!items.length) { art.innerHTML = ''; return; }
+  art.innerHTML = `
+    <div class="hero-arch" role="region" aria-roledescription="carousel" aria-label="Featured products">
+      <div class="hero-arch-window">
+        <div class="hero-arch-track">
+          ${items.map((p, i) => `
+            <button type="button" class="hero-arch-slide" data-hero-product="${p.id}" data-hero-index="${i}"
+              aria-roledescription="slide" aria-label="${i + 1} of ${items.length}: ${esc(p.name)}, ${money(p.price_paise)} — tap to view and add to bag">
+              <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" ${i ? 'loading="lazy"' : ''} draggable="false">
+              ${p.featured ? '<span class="hero-arch-badge"><span aria-hidden="true">★</span> Featured</span>' : ''}
+              <span class="hero-arch-pill"><span class="hero-arch-name">${esc(p.name)}</span><span class="hero-arch-price">${money(p.price_paise)}</span></span>
+            </button>`).join('')}
+        </div>
+        ${items.length > 1 ? `
+          <button type="button" class="hero-arch-arrow prev" data-hero-prev aria-label="Previous featured product"><span aria-hidden="true">‹</span></button>
+          <button type="button" class="hero-arch-arrow next" data-hero-next aria-label="Next featured product"><span aria-hidden="true">›</span></button>` : ''}
+      </div>
+      ${items.length > 1 ? `<div class="hero-arch-dots" role="group" aria-label="Choose featured product">
+        ${items.map((p, i) => `<button type="button" class="hero-arch-dot" data-hero-dot="${i}" aria-label="Show ${esc(p.name)}"></button>`).join('')}
+      </div>` : ''}
+      <p class="hero-arch-status" aria-live="polite"></p>
+    </div>`;
+
+  const root = $('.hero-arch', art);
+  const track = $('.hero-arch-track', art);
+  const slides = $$('.hero-arch-slide', art);
+  const dots = $$('.hero-arch-dot', art);
+  const status = $('.hero-arch-status', art);
+  let index = 0, timer = null, paused = false, dragX = null, dragged = false;
+
+  const show = (next, announce = true) => {
+    index = ((next % items.length) + items.length) % items.length;
+    track.style.transform = `translateX(-${index * 100}%)`;
+    slides.forEach((slide, i) => {
+      const active = i === index;
+      slide.classList.toggle('active', active);
+      slide.tabIndex = active ? 0 : -1;
+      slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+    });
+    dots.forEach((dot, i) => {
+      dot.classList.toggle('active', i === index);
+      if (i === index) dot.setAttribute('aria-current', 'true'); else dot.removeAttribute('aria-current');
+    });
+    if (announce) status.textContent = `${items[index].name}, ${money(items[index].price_paise)} — ${index + 1} of ${items.length}`;
+  };
+  const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+  const start = () => {
+    stop();
+    if (reducedMotion || paused || items.length < 2 || document.hidden) return;
+    timer = setInterval(() => show(index + 1, false), 4200);
+  };
+  const pause = () => { paused = true; stop(); };
+  const resume = () => { paused = false; start(); };
+  const go = (next) => { show(next); start(); };
+
+  slides.forEach((slide) => slide.addEventListener('click', () => {
+    if (dragged) return;
+    openProduct(Number(slide.dataset.heroProduct));
+  }));
+  const prevBtn = $('[data-hero-prev]', art);
+  const nextBtn = $('[data-hero-next]', art);
+  if (prevBtn) prevBtn.addEventListener('click', () => go(index - 1));
+  if (nextBtn) nextBtn.addEventListener('click', () => go(index + 1));
+  dots.forEach((dot) => dot.addEventListener('click', () => go(Number(dot.dataset.heroDot))));
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); go(index - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(index + 1); }
   });
+  root.addEventListener('pointerenter', pause);
+  root.addEventListener('pointerleave', resume);
+  root.addEventListener('focusin', pause);
+  root.addEventListener('focusout', (e) => { if (!root.contains(e.relatedTarget)) resume(); });
+
+  const windowEl = $('.hero-arch-window', art);
+  windowEl.addEventListener('pointerdown', (e) => { dragX = e.clientX; dragged = false; pause(); });
+  windowEl.addEventListener('pointerup', (e) => {
+    if (dragX === null) return;
+    const dx = e.clientX - dragX;
+    dragX = null;
+    if (Math.abs(dx) > 42) { dragged = true; go(index + (dx < 0 ? 1 : -1)); setTimeout(() => { dragged = false; }, 80); }
+    resume();
+  });
+  windowEl.addEventListener('pointercancel', () => { dragX = null; resume(); });
+
+  const onVisibility = () => { if (document.hidden) stop(); else start(); };
+  document.addEventListener('visibilitychange', onVisibility);
+  heroCarouselCleanup = () => { stop(); document.removeEventListener('visibilitychange', onVisibility); };
+
+  show(0, false);
+  start();
 }
 function renderCategories() {
   const grid = $('#categoryGrid');

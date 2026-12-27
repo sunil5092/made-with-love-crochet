@@ -1604,3 +1604,81 @@ footer em,.footer .love-word{color:#8f1d47!important}
   .product-card{border-radius:18px} .product-media{border-radius:18px 18px 0 0}
 }
 @media(prefers-reduced-motion:reduce){.hero{animation:none}}
+
+/* ===== Hero arch card carousel (replaces 3 circles) ===== */
+.hero-art{display:block!important;max-width:460px;width:100%;margin-inline:auto;padding:0!important}
+.hero-arch{width:min(440px,100%);margin-inline:auto}
+.hero-arch-window{
+  position:relative;overflow:hidden;aspect-ratio:4/5;background:#ffe0ea;
+  border:10px solid #ffffff;border-radius:999px 999px 30px 30px;
+  box-shadow:0 24px 54px rgba(214,61,110,.28),0 4px 14px rgba(214,61,110,.16);
+  touch-action:pan-y;
+}
+.hero-arch-track{display:flex;height:100%;transition:transform .55s cubic-bezier(.22,.8,.28,1)}
+.hero-arch-slide{
+  position:relative;flex:0 0 100%;height:100%;margin:0;padding:0;border:0;background:#ffe0ea;
+  cursor:pointer;overflow:hidden;font:inherit;color:#3d2430;-webkit-tap-highlight-color:transparent;
+}
+.hero-arch-slide img{
+  position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none;
+  object-fit:cover;display:block;border-radius:0!important;user-select:none;
+}
+.hero-arch-badge{
+  position:absolute;top:1.05rem;left:50%;transform:translateX(-50%);z-index:3;white-space:nowrap;
+  background:#ffb59e;color:#ffffff;font-size:.78rem;font-weight:800;letter-spacing:.01em;
+  padding:.34rem .85rem;border-radius:999px;box-shadow:0 6px 16px rgba(214,61,110,.30);
+}
+.hero-arch-pill{
+  position:absolute;left:50%;bottom:1.05rem;transform:translateX(-50%);z-index:3;
+  display:flex;align-items:center;gap:.6rem;max-width:88%;
+  background:rgba(255,255,255,.96);border:1px solid rgba(231,84,128,.30);border-radius:999px;
+  padding:.55rem 1.05rem;box-shadow:0 10px 24px rgba(143,29,71,.22);
+  font-weight:700;font-size:.95rem;line-height:1.2;
+}
+.hero-arch-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-arch-price{color:#e75480;font-weight:900;white-space:nowrap}
+.hero-arch-arrow{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:4;
+  width:44px;height:44px;border-radius:50%;border:1px solid rgba(231,84,128,.30);
+  background:rgba(255,255,255,.95);color:#d63d6e;font-size:1.7rem;line-height:1;
+  display:grid;place-items:center;cursor:pointer;box-shadow:0 8px 20px rgba(143,29,71,.22);
+  transition:background .16s ease,color .16s ease,transform .16s ease;
+}
+.hero-arch-arrow:hover{background:#e75480;color:#ffffff}
+.hero-arch-arrow:active{transform:translateY(-50%) scale(.94)}
+.hero-arch-arrow.prev{left:.7rem}
+.hero-arch-arrow.next{right:.7rem}
+.hero-arch-slide:focus-visible,.hero-arch-arrow:focus-visible,.hero-arch-dot:focus-visible{
+  outline:3px solid #d63d6e;outline-offset:3px;
+}
+.hero-arch-slide:focus-visible{outline-offset:-3px}
+.hero-arch-dots{display:flex;justify-content:center;align-items:center;gap:.45rem;padding:.85rem 0 .15rem}
+.hero-arch-dot{
+  width:10px;height:10px;min-width:10px;padding:0;border:0;border-radius:999px;cursor:pointer;
+  background:rgba(231,84,128,.32);transition:width .25s ease,background .25s ease;
+}
+.hero-arch-dot:hover{background:rgba(231,84,128,.60)}
+.hero-arch-dot.active{width:28px;background:#e75480}
+.hero-arch-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0}
+@media(max-width:760px){
+  .hero-art{max-width:420px;margin-top:.6rem}
+  .hero-arch{width:min(420px,100%)}
+  .hero-arch-window{border-width:8px}
+  .hero-arch-pill{font-size:.88rem;padding:.5rem .9rem;bottom:.85rem}
+  .hero-arch-badge{font-size:.72rem;top:.85rem}
+  .hero-arch-arrow{width:40px;height:40px;font-size:1.5rem}
+  .hero-arch-arrow.prev{left:.5rem}.hero-arch-arrow.next{right:.5rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .hero-arch-track{transition:none}
+  .hero-arch-dot{transition:none}
+}
+.hero-arch-dot{position:relative}
+.hero-arch-dot::after{content:"";position:absolute;inset:-15px -8px}
+
+/* Scrolling top announcement ticker */
+.topbar{overflow:hidden;white-space:nowrap}
+.topbar-track{display:inline-flex;animation:topscroll 22s linear infinite;will-change:transform}
+.topbar-track span{padding-right:1rem}
+@keyframes topscroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.topbar-track{animation:none}}
