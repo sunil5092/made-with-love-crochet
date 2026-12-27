@@ -2038,12 +2038,14 @@ function renderAdminReviews(data) {
   }));
 }
 function renderAdminSettings(data) {
-  const { settings: s, razorpay_configured, razorpay_key_id_source, owner_emails, email_configured, email_from } = data.settingsData;
+  const { settings: s, razorpay_configured, razorpay_key_id, razorpay_key_id_source,
+    has_key_secret, has_webhook_secret, razorpay_key_secret_source, razorpay_webhook_secret_source,
+    owner_emails, email_configured, email_from } = data.settingsData;
   $('#adminTabBody').innerHTML = `<div class="admin-panel">
     <div class="settings-card ${razorpay_configured ? 'ok' : 'warn'}">
       <strong>${razorpay_configured ? '✓ Payments connected' : 'Payments not connected yet'}</strong>
-      <p>Razorpay Key ID source: ${esc(razorpay_key_id_source)}. UPI &amp; card only — no COD.
-      The Key Secret lives only in Cloudflare — never paste it here or in GitHub.</p>
+      <p>Key ID: ${esc(razorpay_key_id_source)} · Key Secret: ${has_key_secret ? `saved (${esc(razorpay_key_secret_source)})` : 'not saved'} · Webhook Secret: ${has_webhook_secret ? `saved (${esc(razorpay_webhook_secret_source)})` : 'not saved'}. UPI &amp; card only — no COD.
+      Secrets are write-only here: paste to save, they are never shown again.</p>
     </div>
     <div class="settings-card ${email_configured ? 'ok' : 'warn'}">
       <strong>${email_configured ? '✓ Order emails connected' : 'Order emails not set up yet'}</strong>
@@ -2056,8 +2058,15 @@ function renderAdminSettings(data) {
       <label class="field">Instagram URL<input name="instagram_url" value="${esc(s.instagram_url || '')}"></label>
       <label class="field">WhatsApp number<input name="whatsapp_number" type="tel" inputmode="tel" autocomplete="tel" value="${esc(s.whatsapp_number || '')}" placeholder="+91 98765 43210">
         <small class="fine">With country code. Customers tap the WhatsApp icon to DM you. Leave blank to hide the link (icon shows “coming soon”).</small></label>
-      <label class="field full">Razorpay Key ID (public — rzp_test_… / rzp_live_…)
-        <input name="razorpay_key_id" value="${esc(s.razorpay_key_id || '')}" placeholder="rzp_live_…"></label>
+      <label class="field full">Razorpay Key ID (rzp_test_… / rzp_live_…)
+        <input name="razorpay_key_id" autocomplete="off" spellcheck="false" value="${esc(s.razorpay_key_id || razorpay_key_id || '')}" placeholder="rzp_test_… or rzp_live_…">
+        <small class="fine">From Razorpay Dashboard → Settings → API Keys. Use test keys first, then live keys after a successful test payment.</small></label>
+      <label class="field full">Razorpay Key Secret
+        <input name="razorpay_key_secret" type="password" autocomplete="new-password" spellcheck="false" value="" placeholder="${has_key_secret ? 'Saved •••• — leave blank to keep' : 'Paste Key Secret'}">
+        <small class="fine">${has_key_secret ? 'A secret is saved. Leave blank to keep it, or paste a new one to replace it.' : 'Paste the Key Secret shown with your Key ID. It is saved securely and never shown again.'}</small></label>
+      <label class="field full">Razorpay Webhook Secret (optional)
+        <input name="razorpay_webhook_secret" type="password" autocomplete="new-password" spellcheck="false" value="" placeholder="${has_webhook_secret ? 'Saved •••• — leave blank to keep' : 'Paste Webhook Secret (optional)'}">
+        <small class="fine">Only if you set up a Razorpay webhook. Leave blank to keep the saved one.</small></label>
       <label class="field">Free shipping over (₹)<input name="free_shipping" inputmode="decimal" value="${Number(s.free_shipping_threshold_paise || 99900) / 100}"></label>
       <label class="field">Shipping fee (₹)<input name="shipping_fee" inputmode="decimal" value="${Number(s.shipping_fee_paise || 7900) / 100}"></label>
       <label class="field full">Return policy (shown on every product)
@@ -2128,6 +2137,7 @@ function renderAdminSettings(data) {
     try {
       await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
         store_name: f.store_name, instagram_url: f.instagram_url, whatsapp_number: f.whatsapp_number, razorpay_key_id: f.razorpay_key_id,
+        razorpay_key_secret: f.razorpay_key_secret, razorpay_webhook_secret: f.razorpay_webhook_secret,
         free_shipping_threshold_paise: String(Math.round(Number(f.free_shipping) * 100)),
         shipping_fee_paise: String(Math.round(Number(f.shipping_fee) * 100)),
         return_policy: f.return_policy,

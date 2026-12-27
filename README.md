@@ -49,12 +49,12 @@ Pages project → **Settings → Variables and Secrets** (Production). Add as **
 | `RESEND_API_KEY` | Resend API key for order emails (step 7). Optional until emails are switched on. |
 | `EMAIL_FROM` | Sender, e.g. `Made With Love Crochet <orders@yourdomain.com>` (step 7). |
 
-Redeploy after adding secrets. Until Razorpay keys are set, checkout clearly shows “payments being set up” — it never fakes a successful payment.
+Redeploy after adding secrets. Alternatively, the owner can paste the Razorpay Key ID, Key Secret and optional Webhook Secret in Owner Dashboard → Settings (write-only password fields; blank keeps the saved secret; secrets are never returned by any API). Environment secrets take precedence over dashboard-saved values. Until Razorpay keys are set, checkout clearly shows “payments being set up” — it never fakes a successful payment.
 
 ### 5. Razorpay webhook
 Razorpay Dashboard → **Settings → Webhooks → Add webhook**:
 - URL: `https://<your-pages-domain>/api/payments/razorpay/webhook`
-- Secret: create one and save the same value as `RAZORPAY_WEBHOOK_SECRET` in Cloudflare.
+- Secret: create one and save the same value as `RAZORPAY_WEBHOOK_SECRET` in Cloudflare, or paste it in Owner Dashboard → Settings → Razorpay Webhook Secret.
 - Events: `payment.captured`, `payment.failed`, `order.paid`.
 
 Test with Razorpay **test keys** and test UPI/card first. Go live only after a full test order is verified in the Owner Dashboard. Complete Razorpay KYC to accept real payments.
@@ -62,7 +62,7 @@ Test with Razorpay **test keys** and test UPI/card first. Go live only after a f
 ### 6. Owner access
 1. Open the live site → account icon → **Create account** using the exact `ADMIN_EMAILS` address.
 2. That account gets the **owner** role → footer **Owner dashboard**.
-3. Replace sample products: edit name, category, price, stock, description and image URLs (up to 8 photos per product). The Razorpay **Key ID** (public only) can also be set in Dashboard → Settings.
+3. Replace sample products: edit name, category, price, stock, description and image URLs (up to 8 photos per product). Razorpay Key ID, Key Secret and optional Webhook Secret can also be set in Dashboard → Settings (secrets are write-only and never shown again).
 
 ### 7. Order emails (Resend, free tier)
 When connected, customers automatically get an **order confirmation email**
@@ -104,5 +104,5 @@ npx wrangler pages dev .
 
 - Passwords: PBKDF2 (100k iterations, WebCrypto). Sessions: HS256 JWT signed with `AUTH_SECRET`.
 - Razorpay orders are created server-side; payment signature and webhook signature are verified server-side before any order is marked paid.
-- Key Secret / webhook secret / `AUTH_SECRET` exist only as Cloudflare secrets. Never commit them, never paste them in chat.
+- Key Secret / webhook secret exist only as Cloudflare secrets or write-only owner settings in D1 (never returned by any API); `AUTH_SECRET` is Cloudflare-only. Never commit them, never paste them in chat.
 - All D1 queries are parameterized; admin APIs require owner role or `ADMIN_EMAILS` match.

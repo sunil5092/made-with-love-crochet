@@ -1,5 +1,5 @@
 // Made With Love Crochet — Cloudflare Pages Functions API (D1 + Razorpay)
-// Secrets come only from environment variables. Never commit real secrets.
+// Secrets come from environment variables or write-only owner settings. Never commit real secrets.
 const enc = new TextEncoder();
 
 export const SECURITY_HEADERS = {
@@ -146,7 +146,29 @@ async function getSettings(env) {
 async function razorpayConfig(env) {
   const settings = await getSettings(env);
   const keyId = env.RAZORPAY_KEY_ID || settings.razorpay_key_id || '';
-  return { keyId, keySecret: env.RAZORPAY_KEY_SECRET || '', webhookSecret: env.RAZORPAY_WEBHOOK_SECRET || '', settings };
+  return {
+    keyId,
+    keySecret: env.RAZORPAY_KEY_SECRET || settings.razorpay_key_secret || '',
+    webhookSecret: env.RAZORPAY_WEBHOOK_SECRET || settings.razorpay_webhook_secret || '',
+    settings,
+  };
+}
+const SECRET_SETTING_KEYS = ['razorpay_key_secret', 'razorpay_webhook_secret'];
+function publicSettings(settings) {
+  const out = { ...(settings || {}) };
+  for (const key of SECRET_SETTING_KEYS) delete out[key];
+  return out;
+}
+function razorpaySettingsStatus(env, cfg) {
+  return {
+    razorpay_configured: !!(cfg.keyId && cfg.keySecret),
+    razorpay_key_id: cfg.keyId || '',
+    razorpay_key_id_source: env.RAZORPAY_KEY_ID ? 'environment' : (cfg.settings.razorpay_key_id ? 'settings' : 'not set'),
+    has_key_secret: !!cfg.keySecret,
+    has_webhook_secret: !!cfg.webhookSecret,
+    razorpay_key_secret_source: env.RAZORPAY_KEY_SECRET ? 'environment' : (cfg.settings.razorpay_key_secret ? 'settings' : 'not set'),
+    razorpay_webhook_secret_source: env.RAZORPAY_WEBHOOK_SECRET ? 'environment' : (cfg.settings.razorpay_webhook_secret ? 'settings' : 'not set'),
+  };
 }
 
 // ---- Colour variants (products.colors JSON + order_items.variant) ----
@@ -1370,9 +1392,8 @@ export async function onRequest(context) {
       if (method === 'GET' && route === 'admin/settings') {
         const cfg = await razorpayConfig(env);
         return json({
-          settings: cfg.settings,
-          razorpay_configured: !!(cfg.keyId && cfg.keySecret),
-          razorpay_key_id_source: env.RAZORPAY_KEY_ID ? 'environment' : (cfg.settings.razorpay_key_id ? 'settings' : 'not set'),
+          settings: publicSettings(cfg.settings),
+          ...razorpaySettingsStatus(env, cfg),
           owner_emails: adminEmails(env),
           email_configured: emailConfigured(env),
           email_from: env.EMAIL_FROM || '',
@@ -1382,9 +1403,11 @@ export async function onRequest(context) {
       if (method === 'PUT' && route === 'admin/settings') {
         const body = await readJson(request, 950000);
         const allowed = ['store_name', 'instagram_url', 'whatsapp_number', 'razorpay_key_id',
+          'razorpay_key_secret', 'razorpay_webhook_secret',
           'free_shipping_threshold_paise', 'shipping_fee_paise',
           'shipping_days_min', 'shipping_days_max', 'return_policy',
           'about_photo', 'about_title', 'about_story'];
+        const updates = [];
         for (const key of allowed) {
           if (key in body) {
             const limit = key === 'about_photo' ? 850000
@@ -1416,16 +1439,32 @@ export async function onRequest(context) {
                 value && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 90)) {
               return err('Delivery days must be whole numbers between 1 and 90.');
             }
-            if (key === 'razorpay_key_id' && value && !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(value)) {
-              return err('Razorpay Key ID should look like rzp_test_… or rzp_live_… (Key ID only, never the secret).');
+            if (key === 'razorpay_key_id' && value && !/^rzp_(test|live)_[A-Za-z0-9]{8,}$/.test(value)) {
+              return err('Razorpay Key ID should look like rzp_test_… or rzp_live_…');
             }
-            await env.DB.prepare(
-              `INSERT INTO settings(key, value, updated_at) VALUES (?, ?, datetime('now'))
-               ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')`)
-              .bind(key, value).run();
+            if (key === 'razorpay_key_secret') {
+              if (!value) continue; // blank = keep existing saved secret
+              if (value.length < 10 || value.length > 200 || /\s/.test(value)) {
+                return err('Razorpay Key Secret looks too short — paste the full secret (no spaces).');
+              }
+            }
+            if (key === 'razorpay_webhook_secret') {
+              if (!value) continue; // blank = keep existing saved secret
+              if (value.length < 8 || value.length > 200 || /\s/.test(value)) {
+                return err('Razorpay Webhook Secret should be at least 8 characters with no spaces.');
+              }
+            }
+            updates.push([key, value]);
           }
         }
-        return json({ settings: await getSettings(env) });
+        for (const [key, value] of updates) {
+          await env.DB.prepare(
+            `INSERT INTO settings(key, value, updated_at) VALUES (?, ?, datetime('now'))
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')`)
+            .bind(key, value).run();
+        }
+        const cfg = await razorpayConfig(env);
+        return json({ settings: publicSettings(cfg.settings), ...razorpaySettingsStatus(env, cfg) });
       }
     }
 
