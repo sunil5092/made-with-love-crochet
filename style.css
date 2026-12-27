@@ -2486,3 +2486,26 @@ body.product-open .header-search,body.menu-open .header-search{
   #productModal .modal-close{transition:none!important}
 }
 .hero-brand-script{color:#b92c5b!important;text-shadow:2px 2px 0 #ffb59e,4px 4px 0 rgba(255,181,158,.45);margin:1rem auto .2rem}
+
+/* ===== Footer alignment: one shared left edge =====
+   Root cause: base `footer{display:grid;grid-template-columns:1.2fr 1fr}`
+   was never overridden, so .footer-grid/.footer-bottom sat in a narrow
+   first column and everything looked indented/inconsistent. */
+footer.site-footer{display:block!important;text-align:left}
+.footer-grid,.footer-bottom{width:100%;max-width:1100px;margin-inline:auto;box-sizing:border-box}
+.footer-grid{padding:0}
+.footer-col,.footer-main{min-width:0;margin:0;padding:0;text-align:left}
+.footer-main img.footer-logo{display:block;margin:0!important;padding:0}
+.footer-loc,.footer-talk{display:flex;align-items:flex-start;justify-content:flex-start;gap:.9rem;margin-left:0;padding-left:0;text-align:left}
+.footer-loc .footer-ico,.footer-talk .footer-ico{flex:0 0 24px}
+.footer-connect{display:flex;align-items:center;justify-content:flex-start;gap:1rem;margin-left:0;padding-left:0;width:100%;box-sizing:border-box}
+.footer-connect>span{margin:0;padding:0}
+.footer-head,.footer-link{margin-left:0;padding-left:0;text-align:left}
+.footer-link{width:auto}
+#footerCats{margin:0;padding:0}
+#footerCats .footer-link{padding-left:0}
+.footer-bottom{text-align:left}
+@media(max-width:760px){
+  footer.site-footer{padding-left:1.25rem;padding-right:1.25rem}
+  .footer-grid{grid-template-columns:minmax(0,1fr)}
+}
