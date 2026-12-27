@@ -2,7 +2,7 @@
 
 Professional handmade crochet store. **Free hosting:** Cloudflare Pages (frontend + Pages Functions API) + Cloudflare D1 (shared database). Code lives in GitHub: `sunil5092/made-with-love-crochet`. Instagram: [@made_withlove_crochet](https://www.instagram.com/made_withlove_crochet/).
 
-Payments: **Razorpay only (UPI + card). No COD.** Sample products/photos/prices are placeholders — replace them in the Owner Dashboard.
+Payments: **Razorpay only (UPI + card). No COD.** Order emails via **Resend** (ready to connect — see step 7). Sample products/photos/prices are placeholders — replace them in the Owner Dashboard.
 
 ## Architecture
 
@@ -46,6 +46,8 @@ Pages project → **Settings → Variables and Secrets** (Production). Add as **
 | `RAZORPAY_KEY_ID` | From Razorpay Dashboard → Settings → API Keys (`rzp_test_…` first, then `rzp_live_…`). |
 | `RAZORPAY_KEY_SECRET` | Razorpay Key Secret. **Server-only — never put this in code or GitHub.** |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret you set when creating the Razorpay webhook (step 5). |
+| `RESEND_API_KEY` | Resend API key for order emails (step 7). Optional until emails are switched on. |
+| `EMAIL_FROM` | Sender, e.g. `Made With Love Crochet <orders@yourdomain.com>` (step 7). |
 
 Redeploy after adding secrets. Until Razorpay keys are set, checkout clearly shows “payments being set up” — it never fakes a successful payment.
 
@@ -61,6 +63,34 @@ Test with Razorpay **test keys** and test UPI/card first. Go live only after a f
 1. Open the live site → account icon → **Create account** using the exact `ADMIN_EMAILS` address.
 2. That account gets the **owner** role → footer **Owner dashboard**.
 3. Replace sample products: edit name, category, price, stock, description and image URLs (up to 8 photos per product). The Razorpay **Key ID** (public only) can also be set in Dashboard → Settings.
+
+### 7. Order emails (Resend, free tier)
+When connected, customers automatically get an **order confirmation email**
+(order code, items, totals, address, tracking link), both owner emails get a
+**new-order alert**, and customers get an email when the owner changes the
+order status to confirmed / shipped / delivered / cancelled.
+
+Free setup:
+1. Create a free account at [resend.com](https://resend.com).
+2. **Domains → Add domain** with your own domain (e.g. the GoDaddy domain).
+   Add the DNS records Resend shows (DKIM/SPF) at your DNS host and wait
+   until the domain shows **Verified**. This needs your custom domain —
+   Resend's test sender (`onboarding@resend.dev`) can only email your own
+   Resend account address, not customers.
+3. **API Keys → Create API key** (sending access). Copy it once.
+4. In Cloudflare (Pages/Worker → Settings → Variables and Secrets) add as
+   **Secret** type: `RESEND_API_KEY` = the key, and
+   `EMAIL_FROM` = `Made With Love Crochet <orders@yourdomain.com>`
+   (the domain must match the verified domain from step 2).
+5. Redeploy. Owner Dashboard → **Settings** should show
+   “✓ Order emails connected”. Place a Razorpay test order to confirm the
+   customer + owner emails arrive.
+
+Until both secrets are set, **no emails are sent** and nothing breaks:
+checkout still works, and customers see the on-screen confirmation with their
+order code for tracking. The API key lives only in Cloudflare secrets —
+never in the dashboard, code, or GitHub.
+
 
 ## Local development (optional)
 

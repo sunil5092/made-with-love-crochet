@@ -196,6 +196,200 @@ async function markPaid(env, order, paymentId) {
   return env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(order.id).first();
 }
 
+
+// ---- Order emails (Resend HTTP API, ready-to-connect) ----
+// Ready when RESEND_API_KEY + EMAIL_FROM secrets are set. If either is
+// missing, sending is skipped silently — email must NEVER fail an order.
+const emailConfigured = (env) => !!(env.RESEND_API_KEY && env.EMAIL_FROM);
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g,
+  (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const inr = (paise) => '₹' + (Number(paise || 0) / 100)
+  .toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+let emailColumnReady = false;
+async function ensureEmailSentColumn(env) {
+  if (emailColumnReady) return;
+  try {
+    await env.DB.prepare(
+      'ALTER TABLE orders ADD COLUMN email_sent INTEGER NOT NULL DEFAULT 0').run();
+  } catch { /* column already exists (migration 0004) */ }
+  emailColumnReady = true;
+}
+function scheduleEmail(context, promise) {
+  const p = Promise.resolve(promise).catch(() => {});
+  try {
+    if (context && typeof context.waitUntil === 'function') context.waitUntil(p);
+  } catch { /* fire-and-forget fallback */ }
+  return p;
+}
+async function sendEmail(env, { to, subject, html, text }) {
+  const recipients = (Array.isArray(to) ? to : [to]).filter((e) => validEmail(String(e || '')));
+  if (!recipients.length) return false;
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ from: env.EMAIL_FROM, to: recipients, subject, html, text }),
+  });
+  if (!res.ok) throw new Error(`Resend responded ${res.status}`);
+  return true;
+}
+
+const STATUS_COPY = {
+  confirmed: { subject: 'is confirmed', heading: 'Your order is confirmed',
+    intro: 'Good news — your handmade piece is confirmed and will be made with love.' },
+  shipped: { subject: 'has shipped', heading: 'Your order has shipped',
+    intro: 'Your crochet piece is on its way to you.' },
+  delivered: { subject: 'was delivered', heading: 'Your order was delivered',
+    intro: 'Your order has been delivered. We hope you love it!' },
+  cancelled: { subject: 'was cancelled', heading: 'Your order was cancelled',
+    intro: 'Your order has been cancelled. If this was unexpected, please DM us on Instagram.' },
+};
+function orderEmail({ order, items, origin, instagramUrl, audience, kind }) {
+  const isOwnerMail = audience === 'owner';
+  const statusCopy = STATUS_COPY[order.status] || STATUS_COPY.confirmed;
+  const subject = isOwnerMail
+    ? `New order ${order.code} — ${inr(order.total_paise)}`
+    : kind === 'status'
+      ? `Your Made With Love Crochet order ${order.code} ${statusCopy.subject}`
+      : `Your Made With Love Crochet order ${order.code} is confirmed`;
+  const heading = isOwnerMail ? `New order ${order.code}`
+    : kind === 'status' ? statusCopy.heading : 'Thank you — order confirmed';
+  const intro = isOwnerMail
+    ? `${order.customer_name} just placed a paid order. Details below — open the Owner Dashboard to start making it.`
+    : kind === 'status' ? statusCopy.intro
+      : `Hi ${order.customer_name}, payment received. Your handmade piece will be made to order with love.`;
+  const insta = /^https:\/\/(www\.)?instagram\.com\/[A-Za-z0-9_./-]*$/.test(instagramUrl || '')
+    ? instagramUrl : 'https://www.instagram.com/made_withlove_crochet/';
+  const trackUrl = origin ? `${origin}/#track` : '#track';
+  const addressLines = [order.customer_name, order.address_line,
+    `${order.city}, ${order.state} ${order.pincode}`].filter(Boolean);
+  const rowsHtml = items.map((i) => `<tr>
+      <td style="padding:8px 10px;border-bottom:1px solid #f3d3db">${escHtml(i.product_name)}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #f3d3db;text-align:center">${escHtml(i.quantity)}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #f3d3db;text-align:right">${inr(i.unit_price_paise)}</td>
+      <td style="padding:8px 10px;border-bottom:1px solid #f3d3db;text-align:right">${inr(i.unit_price_paise * i.quantity)}</td>
+    </tr>`).join('');
+  const totalRow = (label, value, bold) => `<tr>
+      <td colspan="3" style="padding:6px 10px;text-align:right;${bold ? 'font-weight:700' : ''}">${label}</td>
+      <td style="padding:6px 10px;text-align:right;${bold ? 'font-weight:700' : ''}">${value}</td></tr>`;
+  const html = `<!doctype html><html><body style="margin:0;padding:24px 12px;background:#fff6ec;font-family:Nunito,Arial,sans-serif;color:#3a2721">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 14px 36px rgba(143,61,80,.14)">
+    <div style="background:linear-gradient(135deg,#ffe3ec 0%,#ffdfe6 35%,#ffe9dd 70%,#fff6ec 100%);padding:28px 28px 20px;text-align:center">
+      <div style="font-size:26px;font-family:Georgia,serif">Made With <em style="color:#5d3327">Love</em> Crochet</div>
+      <div style="color:#7d5a52;font-size:14px;margin-top:4px">Handmade crochet, made to order</div>
+    </div>
+    <div style="padding:24px 28px">
+      <h1 style="font-family:Georgia,serif;font-weight:400;font-size:24px;margin:0 0 8px">${escHtml(heading)}</h1>
+      <p style="margin:0 0 6px;line-height:1.55">${escHtml(intro)}</p>
+      <p style="margin:0 0 16px">Order code: <strong>${escHtml(order.code)}</strong></p>
+      <table style="width:100%;border-collapse:collapse;font-size:14px">
+        <thead><tr style="background:#fff0f4">
+          <th style="padding:8px 10px;text-align:left">Item</th>
+          <th style="padding:8px 10px">Qty</th>
+          <th style="padding:8px 10px;text-align:right">Price</th>
+          <th style="padding:8px 10px;text-align:right">Amount</th></tr></thead>
+        <tbody>${rowsHtml}
+        ${totalRow('Subtotal', inr(order.subtotal_paise))}
+        ${totalRow('Shipping', order.shipping_paise ? inr(order.shipping_paise) : 'Free')}
+        ${totalRow('Total paid', inr(order.total_paise), true)}
+        </tbody>
+      </table>
+      <h2 style="font-family:Georgia,serif;font-weight:400;font-size:18px;margin:22px 0 6px">Delivery address</h2>
+      <p style="margin:0;line-height:1.55">${addressLines.map(escHtml).join('<br>')}</p>
+      ${isOwnerMail ? `<p style="margin:10px 0 0;line-height:1.55">Customer: ${escHtml(order.customer_name)} · ${escHtml(order.email)} · ${escHtml(order.phone)}${order.notes ? `<br>Note: ${escHtml(order.notes)}` : ''}</p>` : ''}
+      <p style="text-align:center;margin:26px 0 8px">
+        <a href="${escHtml(trackUrl)}" style="background:linear-gradient(135deg,#a44a5e,#c97b63);color:#ffffff;text-decoration:none;padding:12px 26px;border-radius:999px;font-weight:700;display:inline-block">Track your order</a>
+      </p>
+      <p style="text-align:center;color:#7d5a52;font-size:13px;margin:0">Track anytime with your order code and email.<br>
+      Questions? DM us on <a href="${escHtml(insta)}" style="color:#a44a5e">Instagram @made_withlove_crochet</a></p>
+    </div>
+  </div></body></html>`;
+  const itemLines = items.map((i) =>
+    `- ${i.product_name} x ${i.quantity} @ ${inr(i.unit_price_paise)} = ${inr(i.unit_price_paise * i.quantity)}`);
+  const text = [
+    heading, '', intro, '', `Order code: ${order.code}`, '',
+    ...itemLines,
+    `Subtotal: ${inr(order.subtotal_paise)}`,
+    `Shipping: ${order.shipping_paise ? inr(order.shipping_paise) : 'Free'}`,
+    `Total paid: ${inr(order.total_paise)}`, '',
+    'Delivery address:', ...addressLines,
+    ...(isOwnerMail ? ['', `Customer: ${order.customer_name} · ${order.email} · ${order.phone}`,
+      ...(order.notes ? [`Note: ${order.notes}`] : [])] : []),
+    '', `Track your order: ${trackUrl}`,
+    `Questions? DM us on Instagram: ${insta}`,
+    '', 'Made With Love Crochet',
+  ].join('\n');
+  return { subject, html, text };
+}
+
+// Customer confirmation + owner alert, exactly once per paid order.
+// The email_sent flag is claimed atomically before scheduling, so the
+// verify call and the Razorpay webhook cannot both send. Returns true
+// when the confirmation is sent/scheduled (or already was).
+async function queueOrderConfirmation(context, order) {
+  const { env, request } = context;
+  if (!order || order.payment_status !== 'paid' || !emailConfigured(env)) return false;
+  try {
+    await ensureEmailSentColumn(env);
+    const claim = await env.DB.prepare(
+      'UPDATE orders SET email_sent = 1 WHERE id = ? AND COALESCE(email_sent, 0) = 0')
+      .bind(order.id).run();
+    if (!claim.meta || claim.meta.changes === 0) return true; // already sent/scheduled
+  } catch { return false; }
+  const task = (async () => {
+    try {
+      const full = await orderWithItems(env, order);
+      const settings = await getSettings(env).catch(() => ({}));
+      const origin = request ? new URL(request.url).origin : '';
+      const common = {
+        order: full, items: full.items || [], origin,
+        instagramUrl: settings.instagram_url, kind: 'confirmation',
+      };
+      const sends = [];
+      if (validEmail(full.email)) {
+        sends.push(sendEmail(env, { to: [full.email], ...orderEmail({ ...common, audience: 'customer' }) }));
+      }
+      const owners = adminEmails(env).filter(validEmail);
+      if (owners.length) {
+        sends.push(sendEmail(env, { to: owners, ...orderEmail({ ...common, audience: 'owner' }) }));
+      }
+      const results = await Promise.allSettled(sends);
+      if (results.some((r) => r.status === 'rejected')) throw new Error('email send failed');
+    } catch {
+      // Release the claim so a later verify/webhook retry can resend.
+      try {
+        await env.DB.prepare('UPDATE orders SET email_sent = 0 WHERE id = ?').bind(order.id).run();
+      } catch { /* ignore */ }
+    }
+  })();
+  scheduleEmail(context, task);
+  return true;
+}
+
+// Customer email when the owner changes order status.
+async function queueStatusEmail(context, order) {
+  const { env, request } = context;
+  if (!order || !emailConfigured(env) || !validEmail(order.email)) return false;
+  if (!['confirmed', 'shipped', 'delivered', 'cancelled'].includes(order.status)) return false;
+  const task = (async () => {
+    const full = await orderWithItems(env, order);
+    const settings = await getSettings(env).catch(() => ({}));
+    const origin = request ? new URL(request.url).origin : '';
+    await sendEmail(env, {
+      to: [full.email],
+      ...orderEmail({
+        order: full, items: full.items || [], origin,
+        instagramUrl: settings.instagram_url, audience: 'customer', kind: 'status',
+      }),
+    });
+  })();
+  scheduleEmail(context, task);
+  return true;
+}
+
 export async function onRequest(context) {
   const { request, env, params } = context;
   const url = new URL(request.url);
@@ -216,6 +410,7 @@ export async function onRequest(context) {
         store_name: cfg.settings.store_name || 'Made With Love Crochet',
         instagram_url: cfg.settings.instagram_url || 'https://www.instagram.com/made_withlove_crochet/',
         payments_configured: !!(cfg.keyId && cfg.keySecret),
+        email_configured: emailConfigured(env),
         razorpay_key_id: cfg.keyId || '',
         free_shipping_threshold_paise: Number(cfg.settings.free_shipping_threshold_paise || 99900),
         shipping_fee_paise: Number(cfg.settings.shipping_fee_paise || 7900),
@@ -419,7 +614,8 @@ export async function onRequest(context) {
         return err('Payment verification failed. If money was deducted, contact us with your order code.', 400);
       }
       const paid = await markPaid(env, order, paymentId);
-      return json({ order: await orderWithItems(env, paid) });
+      const emailSent = await queueOrderConfirmation(context, paid);
+      return json({ order: await orderWithItems(env, paid), email_sent: emailSent });
     }
 
     if (method === 'POST' && route === 'payments/razorpay/webhook') {
@@ -439,7 +635,8 @@ export async function onRequest(context) {
           .bind(razorpayOrderId).first();
         if (order) {
           if (['payment.captured', 'order.paid'].includes(event.event)) {
-            await markPaid(env, order, entity.id && String(entity.id).startsWith('pay_') ? entity.id : order.razorpay_payment_id);
+            const paid = await markPaid(env, order, entity.id && String(entity.id).startsWith('pay_') ? entity.id : order.razorpay_payment_id);
+            await queueOrderConfirmation(context, paid);
           } else if (event.event === 'payment.failed' && order.payment_status !== 'paid') {
             await env.DB.prepare(
               "UPDATE orders SET status='payment_failed', payment_status='failed', updated_at=datetime('now') WHERE id=?")
@@ -539,11 +736,14 @@ export async function onRequest(context) {
         if (!['pending_payment', 'confirmed', 'making', 'shipped', 'delivered', 'cancelled', 'payment_failed'].includes(status)) {
           return err('Invalid order status.');
         }
+        const existing = await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(Number(parts[2])).first();
+        if (!existing) return err('Order not found.', 404);
         await env.DB.prepare("UPDATE orders SET status = ?, updated_at=datetime('now') WHERE id = ?")
           .bind(status, Number(parts[2])).run();
         const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(Number(parts[2])).first();
-        if (!order) return err('Order not found.', 404);
-        return json({ order: await orderWithItems(env, order) });
+        const emailQueued = existing.status !== status
+          ? await queueStatusEmail(context, order) : false;
+        return json({ order: await orderWithItems(env, order), email_queued: emailQueued });
       }
 
       if (method === 'GET' && route === 'admin/customers') {
@@ -561,6 +761,8 @@ export async function onRequest(context) {
           razorpay_configured: !!(cfg.keyId && cfg.keySecret),
           razorpay_key_id_source: env.RAZORPAY_KEY_ID ? 'environment' : (cfg.settings.razorpay_key_id ? 'settings' : 'not set'),
           owner_emails: adminEmails(env),
+          email_configured: emailConfigured(env),
+          email_from: env.EMAIL_FROM || '',
         });
       }
 

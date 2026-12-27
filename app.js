@@ -376,8 +376,9 @@ async function submitCheckout(e) {
           state.cart = []; saveCart();
           $('#checkoutBody').innerHTML = `<h2>Thank you — order confirmed</h2>
             <p class="form-ok">Payment verified. Your order code is <strong>${esc(verified.order.code)}</strong>.</p>
+            ${verified.email_sent ? '<p class="form-ok">Confirmation sent to your email.</p>' : ''}
             ${orderCard(verified.order)}
-            <p class="fine">Track it anytime with your order code and email.</p>
+            <p class="fine">Save your order code — track it anytime with your order code and email.</p>
             <button class="btn primary wide" data-close>Continue shopping</button>`;
         } catch (err) {
           $('#checkoutBody').innerHTML = `<h2>Payment received, verification pending</h2>
@@ -748,12 +749,18 @@ function renderAdminCustomers(data) {
   </div>`;
 }
 function renderAdminSettings(data) {
-  const { settings: s, razorpay_configured, razorpay_key_id_source, owner_emails } = data.settingsData;
+  const { settings: s, razorpay_configured, razorpay_key_id_source, owner_emails, email_configured, email_from } = data.settingsData;
   $('#adminTabBody').innerHTML = `<div class="admin-panel">
     <div class="settings-card ${razorpay_configured ? 'ok' : 'warn'}">
       <strong>${razorpay_configured ? '✓ Payments connected' : 'Payments not connected yet'}</strong>
       <p>Razorpay Key ID source: ${esc(razorpay_key_id_source)}. UPI &amp; card only — no COD.
       The Key Secret lives only in Cloudflare — never paste it here or in GitHub.</p>
+    </div>
+    <div class="settings-card ${email_configured ? 'ok' : 'warn'}">
+      <strong>${email_configured ? '✓ Order emails connected' : 'Order emails not set up yet'}</strong>
+      <p>${email_configured
+        ? `Sending from ${esc(email_from)}. Customers get an order confirmation and status emails; owners get a new-order alert.`
+        : 'Add RESEND_API_KEY and EMAIL_FROM as Cloudflare secrets (Resend free tier + your verified domain — see README). Until then no emails are sent; customers see the on-screen confirmation and tracking code. Never paste the API key here.'}</p>
     </div>
     <form id="settingsForm" class="form-grid">
       <label class="field">Store name<input name="store_name" value="${esc(s.store_name || '')}"></label>
