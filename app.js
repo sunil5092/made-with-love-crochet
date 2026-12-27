@@ -132,21 +132,10 @@ function renderHero() {
 }
 function renderCategories() {
   const grid = $('#categoryGrid');
-  const keepScroll = grid ? grid.scrollLeft : 0;
-  const tiles = CATEGORIES.map((cat) => {
-    const items = state.products.filter((p) => p.category === cat);
-    const img = items[0]?.images[0]?.url || '';
-    const active = state.category === cat;
-    return `<button class="category-tile arch-tile${active ? ' active' : ''}" data-category="${esc(cat)}" aria-pressed="${active}" aria-label="Shop ${esc(cat)}, ${items.length} piece${items.length === 1 ? '' : 's'}">
-      <span class="cat-arch">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : '<span class="cat-arch-empty" aria-hidden="true">✿</span>'}</span>
-      <span class="cat-pill"><strong>${esc(cat)}</strong><small>${items.length} piece${items.length === 1 ? '' : 's'}</small></span></button>`;
-  }).join('');
   const allActive = state.category === 'All';
-  grid.innerHTML = tiles +
-    `<button class="category-tile arch-tile all${allActive ? ' active' : ''}" data-category="All" aria-pressed="${allActive}" aria-label="View all ${state.products.length} handmade pieces">
-      <span class="cat-arch cat-arch-all"><span class="cat-all-script">View all</span><span class="cat-all-heart" aria-hidden="true">♥</span></span>
-      <span class="cat-pill"><strong>All pieces</strong><small>${state.products.length} handmade pieces</small></span></button>`;
-  if (keepScroll) grid.scrollLeft = keepScroll;
+  const chip = (cat, label, count, active) => `<button class="category-chip${active ? ' active' : ''}" data-category="${esc(cat)}" aria-pressed="${active}"><span class="cat-chip-heart" aria-hidden="true">♥</span>${esc(label)}<small>${count}</small></button>`;
+  grid.innerHTML = chip('All', 'All pieces', state.products.length, allActive) +
+    CATEGORIES.map((cat) => chip(cat, cat, state.products.filter((p) => p.category === cat).length, state.category === cat)).join('');
   $$('#categoryGrid [data-category]').forEach((btn) => btn.addEventListener('click', () => {
     setCategory(btn.dataset.category);
     document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
