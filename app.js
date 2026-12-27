@@ -42,6 +42,50 @@ function renderWhatsAppLinks() {
     : '#';
   $$('[data-whatsapp]').forEach((link) => { link.href = href; });
 }
+function renderFooterContact() {
+  const el = $('#footerTalk'); if (!el) return;
+  const number = whatsappNumber();
+  if (number) {
+    const pretty = number.length === 12 && number.startsWith('91')
+      ? `+91 ${number.slice(2, 7)} ${number.slice(7)}` : `+${number}`;
+    el.textContent = pretty;
+    el.href = `https://wa.me/${number}?text=${encodeURIComponent("Hi Made With Love Crochet! I'd like to ask about a handmade piece.")}`;
+  } else {
+    el.textContent = 'DM us on Instagram';
+    el.href = 'https://www.instagram.com/made_withlove_crochet/';
+  }
+}
+function renderFooterCategories() {
+  const box = $('#footerCats'); if (!box) return;
+  box.innerHTML = CATEGORIES.map((cat) =>
+    `<button type="button" class="footer-link" data-footer-cat="${esc(cat)}">${esc(cat)}</button>`).join('');
+  $$('#footerCats [data-footer-cat]').forEach((btn) => btn.addEventListener('click', () => {
+    setCategory(btn.dataset.footerCat);
+    document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+  }));
+}
+const POLICY_TEXT = {
+  store: { title: 'Store Policies', body: () => `
+    <p>Every piece at Made With Love Crochet is handmade to order in Hyderabad, India. Because each item is crocheted by hand, small variations in colour and finish are part of its handmade character.</p>
+    <p><strong>Making &amp; delivery:</strong> each product shows how many days it takes to make. Your expected delivery time adds the making days to the delivery days for your state, and shipping charges are shown at checkout before you pay.</p>
+    <p><strong>Payments:</strong> payments are processed securely by Razorpay (UPI &amp; card). We do not offer cash on delivery.</p>
+    <p><strong>Custom orders:</strong> message us on Instagram or WhatsApp for custom colours, sizes and designs.</p>` },
+  return: { title: 'Return Policy', body: () => `<p>${esc(state.config.return_policy || 'This product is not eligible for return.')}</p>
+    <p>If something arrives damaged or different from what you ordered, please contact us with your order code and a photo so we can help.</p>` },
+  privacy: { title: 'Privacy Policy', body: () => `
+    <p>We use the details you share at checkout — such as your name, address, phone and email — only to make, ship and support your order, and to let you track it.</p>
+    <p>Payments are handled by Razorpay; we never see or store your card details. We do not sell your personal information.</p>
+    <p>To ask about your details, contact us on Instagram or WhatsApp.</p>` },
+};
+function openPolicy(kind) {
+  const policy = POLICY_TEXT[kind] || POLICY_TEXT.store;
+  $('#policyBody').innerHTML = `<div class="policy-sheet"><h2>${esc(policy.title)}</h2>${policy.body()}</div>`;
+  openLayer($('#policyModal'));
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('[data-policy]');
+  if (btn) openPolicy(btn.dataset.policy);
+});
 document.addEventListener('click', (e) => {
   const link = e.target.closest?.('[data-whatsapp]');
   if (!link || whatsappNumber()) return;
@@ -246,7 +290,7 @@ document.addEventListener('touchmove', (e) => {
   e.preventDefault();
 }, { passive: false });
 
-const LAYER_SELECTORS = ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal'];
+const LAYER_SELECTORS = ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal', '#adminModal', '#policyModal'];
 function openLayer(el) {
   syncChromeHeight();
   lockScroll('layer'); /* before closeMenu so a menu->layer swap stays locked */
@@ -449,6 +493,7 @@ function renderCategories() {
   $('#categoryChips').innerHTML = ['All', ...CATEGORIES].map((cat) =>
     `<button class="chip ${(cat === 'All' ? allActive : picked.includes(cat)) ? 'active' : ''}" data-chip="${esc(cat)}">${esc(cat)}</button>`).join('');
   $$('#categoryChips [data-chip]').forEach((btn) => btn.addEventListener('click', () => setCategory(btn.dataset.chip)));
+  renderFooterCategories();
 }
 function setCategory(cat) {
   state.category = cat; state.wishlistOnly = false;
@@ -2121,6 +2166,8 @@ $('#cartBtn').addEventListener('click', () => { renderCart(); openLayer($('#cart
 $('#checkoutBtn').addEventListener('click', openCheckout);
 $('#accountBtn').addEventListener('click', () => { renderAuth(); openLayer($('#authModal')); });
 $('#ownerLink').addEventListener('click', showAdmin);
+renderFooterContact(); renderFooterCategories();
+{ const y = $('#footerYear'); if (y) y.textContent = new Date().getFullYear(); }
 /* Mobile bottom nav */
 (function mobileNav() {
   const nav = $('#mobileNav'); if (!nav) return;
@@ -2172,7 +2219,7 @@ async function loadConfig() {
   try {
     state.config = await api('/api/config');
     $('#topFree').textContent = money(state.config.free_shipping_threshold_paise);
-    renderWhatsAppLinks();
+    renderWhatsAppLinks(); renderFooterContact();
   } catch { /* keep defaults; checkout will show setup state */ }
   try {
     const data = await api('/api/shipping');
