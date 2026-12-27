@@ -1682,3 +1682,10 @@ footer em,.footer .love-word{color:#8f1d47!important}
 .topbar-track span{padding-right:1rem}
 @keyframes topscroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @media(prefers-reduced-motion:reduce){.topbar-track{animation:none}}
+
+/* Hero starts with arch featured */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hero{display:flex;flex-direction:column;align-items:center;padding-top:1.4rem!important}
+.hero-art{width:100%;display:flex;flex-direction:column;align-items:center}
+.hero-ig{width:min(420px,100%);margin-top:1rem}
+.hero-ig .ig-card{width:100%}
