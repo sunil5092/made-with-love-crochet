@@ -133,8 +133,8 @@ function renderHero() {
 function renderCategories() {
   const grid = $('#categoryGrid');
   const allActive = state.category === 'All';
-  const tab = (cat, label, active) => `<button class="category-tab${active ? ' active' : ''}" data-category="${esc(cat)}" aria-pressed="${active}">${esc(label)}</button>`;
-  grid.innerHTML = tab('All', 'All', allActive) + CATEGORIES.map((cat) => tab(cat, cat, state.category === cat)).join('');
+  const chip = (cat, label, active) => `<button class="category-chip small${active ? ' active' : ''}" data-category="${esc(cat)}" aria-pressed="${active}">${esc(label)}</button>`;
+  grid.innerHTML = chip('All', 'All', allActive) + CATEGORIES.map((cat) => chip(cat, cat, state.category === cat)).join('');
   $$('#categoryGrid [data-category]').forEach((btn) => btn.addEventListener('click', () => {
     setCategory(btn.dataset.category);
     document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });

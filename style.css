@@ -1038,3 +1038,8 @@ footer .fine{color:rgba(253,240,226,.72)}
 .category-tab:hover{color:#9c4258}
 .category-tab.active{color:#9c4258;border-bottom-color:#bf684c}
 @media(min-width:900px){#categoryGrid{justify-content:center}}
+
+/* Shop by category: smaller pills */
+#categoryGrid{display:flex!important;flex-wrap:wrap;gap:.45rem;justify-content:center;overflow:visible!important;border-bottom:0;padding:.2rem 0}
+.category-chip.small{min-height:36px;padding:.45rem .85rem;font-size:.82rem;font-weight:800;border-width:1.2px;box-shadow:none}
+@media(max-width:760px){#categoryGrid{justify-content:flex-start}.category-chip.small{min-height:34px;padding:.4rem .75rem;font-size:.8rem}}
