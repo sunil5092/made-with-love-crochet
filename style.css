@@ -1017,3 +1017,16 @@ footer .fine{color:rgba(253,240,226,.72)}
 
 /* Scroll reveal removed — content visible immediately */
 .reveal,.reveal.in{opacity:1!important;transform:none!important;transition:none!important}
+
+/* Shop by category: mini cards (owner pick B) */
+#categoryGrid{display:grid!important;grid-template-columns:repeat(4,1fr);gap:.7rem;overflow:visible!important}
+.category-mini{display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:.85rem .4rem .75rem;border-radius:18px;border:1.5px solid rgba(228,163,161,.55);background:rgba(255,250,244,.95);color:#3a241c;font:inherit;cursor:pointer;box-shadow:0 8px 20px rgba(156,66,88,.10);transition:transform .15s ease,border-color .2s ease}
+.category-mini:hover{transform:translateY(-3px)}
+.cat-mini-photo{width:58px;height:58px;border-radius:50%;overflow:hidden;border:3px solid #fff;box-shadow:0 6px 14px rgba(156,66,88,.25);display:grid;place-items:center;background:linear-gradient(140deg,#e4a3a1,#bf684c);color:#fff;font-size:1.2rem}
+.cat-mini-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.category-mini strong{font-size:.82rem;line-height:1.2;text-align:center}
+.category-mini small{font-size:.72rem;color:#9c4258;font-weight:800}
+.category-mini.active{border-color:#9c4258;background:linear-gradient(160deg,#fff,#fbe7da);box-shadow:0 10px 24px rgba(156,66,88,.22)}
+.category-mini.active .cat-mini-photo{border-color:#e4a3a1}
+@media(max-width:760px){#categoryGrid{grid-template-columns:repeat(4,1fr);gap:.55rem}.category-mini{padding:.7rem .25rem .6rem;border-radius:16px}.cat-mini-photo{width:48px;height:48px}.category-mini strong{font-size:.72rem}.category-mini small{font-size:.66rem}}
+@media(max-width:380px){#categoryGrid{grid-template-columns:repeat(3,1fr)}}
