@@ -1,9 +1,10 @@
 /* Made With Love Crochet — shared-backend storefront (Cloudflare Pages + D1 + Razorpay) */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const CATEGORIES = ['Amigurumi & Plushies','Bags & Totes','Flowers & Bouquets','Wearables','Baby & Kids','Home Decor','Accessories'];
+const DEFAULT_CATEGORIES = ['Amigurumi & Plushies','Bags & Totes','Flowers & Bouquets','Wearables','Baby & Kids','Home Decor','Accessories'];
+let CATEGORIES = [...DEFAULT_CATEGORIES]; // replaced by /api/categories on load
 const state = {
-  products: [], config: { payments_configured: false, free_shipping_threshold_paise: 99900, shipping_fee_paise: 7900 },
+  products: [], categories: [], config: { payments_configured: false, free_shipping_threshold_paise: 99900, shipping_fee_paise: 7900 },
   category: 'All', query: '', sort: 'featured', wishlistOnly: false,
   cart: JSON.parse(localStorage.getItem('mwl_cart') || '[]'),
   wishlist: JSON.parse(localStorage.getItem('mwl_wishlist') || '[]'),
@@ -819,6 +820,7 @@ const adminIcons = {
   products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5.5 8.5h13l-1.1 11a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8l-1.1-11Z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/></svg>',
   orders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3.5h12V21l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4Z"/><path d="M9 8h6M9 12h6"/></svg>',
   customers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="8.2" r="3.4"/><path d="M3.5 19.5c1.2-2.9 3.2-4.3 5.5-4.3s4.3 1.4 5.5 4.3"/><path d="M15.5 5.4a3.4 3.4 0 0 1 0 5.9M17.8 15.4c1.4.7 2.4 2 3 4.1"/></svg>',
+  categories: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>',
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/></svg>',
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.6-2.5h5.8L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5Z"/><circle cx="12" cy="13" r="3.6"/></svg>',
 };
@@ -835,11 +837,13 @@ async function showAdmin() {
 }
 async function loadAdminData(force = false) {
   if (adminCache && !force) return adminCache;
-  const [p, o, c, s] = await Promise.all([
+  const [p, o, c, s, cats] = await Promise.all([
     api('/api/admin/products'), api('/api/admin/orders'),
     api('/api/admin/customers'), api('/api/admin/settings'),
+    api('/api/admin/categories').catch(() => api('/api/categories').catch(() => ({ categories: [] }))),
   ]);
-  adminCache = { products: p.products, orders: o.orders, customers: c.customers, settingsData: s };
+  adminCache = { products: p.products, orders: o.orders, customers: c.customers, settingsData: s,
+    categories: (cats.categories || []).filter((x) => x && x.name) };
   return adminCache;
 }
 async function renderAdmin() {
@@ -852,7 +856,7 @@ async function renderAdmin() {
     .reduce((sum, o) => sum + o.total_paise, 0);
   const newOrders = data.orders.filter((o) => ['confirmed', 'making'].includes(o.status)).length;
   const lowStock = data.products.filter((p) => p.stock <= 3).length;
-  const tabs = [['products', 'Products'], ['orders', 'Orders'], ['customers', 'Customers'], ['settings', 'Settings']];
+  const tabs = [['products', 'Products'], ['categories', 'Categories'], ['orders', 'Orders'], ['customers', 'Customers'], ['settings', 'Settings']];
   body.innerHTML = `
     <div class="admin-head">
       <div class="admin-hello">
@@ -882,6 +886,7 @@ async function renderAdmin() {
   }));
   $('#adminAddProduct').addEventListener('click', () => openProductEditor(null));
   if (state.adminTab === 'products') renderAdminProducts(data);
+  else if (state.adminTab === 'categories') renderAdminCategories(data);
   else if (state.adminTab === 'orders') renderAdminOrders(data);
   else if (state.adminTab === 'customers') renderAdminCustomers(data);
   else renderAdminSettings(data);
@@ -936,6 +941,91 @@ function renderAdminProducts(data) {
       await api(`/api/admin/products/${p.id}`, { method: 'DELETE' });
       toast('Product deleted'); adminCache = null; await loadProducts(); renderAdmin();
     } catch (err) { toast(err.message); }
+  }));
+}
+
+function renderAdminCategories(data) {
+  const el = $('#adminTabBody');
+  const countFor = (cat) => cat.product_count != null
+    ? cat.product_count
+    : data.products.filter((p) => p.category.toLowerCase() === cat.name.toLowerCase()).length;
+  const cats = data.categories.length
+    ? data.categories
+    : CATEGORIES.map((name) => ({ id: null, name, product_count: null }));
+  el.innerHTML = `<div class="admin-panel">
+    <div class="admin-cat-head">
+      <div><h3>Categories</h3>
+      <p class="fine">These appear as shop pills and in the menu. Renaming a category also updates its products. A category with products cannot be deleted.</p></div>
+    </div>
+    <form id="addCategoryForm" class="admin-cat-add">
+      <label class="field">New category
+        <input name="name" maxlength="60" placeholder="e.g. Keychains" autocomplete="off" required></label>
+      <button class="btn primary" type="submit" id="addCategoryBtn">+ Add category</button>
+    </form>
+    <div id="categoryError" aria-live="polite"></div>
+    <div class="admin-cat-list">
+      ${cats.map((cat, i) => {
+        const n = countFor(cat);
+        return `<div class="admin-cat-row" data-cat-row="${cat.id ?? ''}">
+          <span class="admin-cat-order">
+            <button type="button" class="small-btn" data-cat-move="${cat.id}|up" ${i === 0 || cat.id == null ? 'disabled' : ''} aria-label="Move ${esc(cat.name)} up">↑</button>
+            <button type="button" class="small-btn" data-cat-move="${cat.id}|down" ${i === cats.length - 1 || cat.id == null ? 'disabled' : ''} aria-label="Move ${esc(cat.name)} down">↓</button>
+          </span>
+          <label class="field admin-cat-name"><span class="sr-only">Category name</span>
+            <input data-cat-name="${cat.id ?? ''}" value="${esc(cat.name)}" maxlength="60" ${cat.id == null ? 'disabled' : ''}></label>
+          <span class="pill ${n ? 'ok' : 'muted'}">${n} product${n === 1 ? '' : 's'}</span>
+          <span class="admin-cat-actions">
+            <button type="button" class="small-btn" data-cat-rename="${cat.id ?? ''}" ${cat.id == null ? 'disabled' : ''}>Save name</button>
+            <button type="button" class="small-btn danger" data-cat-delete="${cat.id ?? ''}" ${cat.id == null ? 'disabled' : ''}>Delete</button>
+          </span>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+  const fail = (msg) => { $('#categoryError').innerHTML = `<p class="form-error">${esc(msg)}</p>`; };
+  const refresh = async (msg) => {
+    toast(msg); adminCache = null; await loadProducts(); renderAdmin();
+  };
+  $('#addCategoryForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = new FormData(e.target).get('name').trim();
+    if (name.length < 2) return fail('Category name needs at least 2 characters.');
+    const btn = $('#addCategoryBtn'); btn.disabled = true; btn.textContent = 'Adding…';
+    try {
+      await api('/api/admin/categories', { method: 'POST', body: JSON.stringify({ name }) });
+      await refresh(`Category “${name}” added`);
+    } catch (err) { btn.disabled = false; btn.textContent = '+ Add category'; fail(err.message); }
+  });
+  $$('#adminTabBody [data-cat-rename]').forEach((b) => b.addEventListener('click', async () => {
+    const id = Number(b.dataset.catRename);
+    const input = $(`#adminTabBody [data-cat-name="${id}"]`);
+    const name = input.value.trim();
+    if (name.length < 2) return fail('Category name needs at least 2 characters.');
+    b.disabled = true;
+    try {
+      const res = await api(`/api/admin/categories/${id}`, { method: 'PUT', body: JSON.stringify({ name }) });
+      await refresh(res.products_updated
+        ? `Renamed — ${res.products_updated} product${res.products_updated === 1 ? '' : 's'} updated`
+        : 'Category renamed');
+    } catch (err) { b.disabled = false; fail(err.message); }
+  }));
+  $$('#adminTabBody [data-cat-delete]').forEach((b) => b.addEventListener('click', async () => {
+    const id = Number(b.dataset.catDelete);
+    const cat = cats.find((c) => c.id === id);
+    if (!confirm(`Delete category “${cat.name}”?`)) return;
+    b.disabled = true;
+    try {
+      await api(`/api/admin/categories/${id}`, { method: 'DELETE' });
+      await refresh(`Category “${cat.name}” deleted`);
+    } catch (err) { b.disabled = false; fail(err.message); }
+  }));
+  $$('#adminTabBody [data-cat-move]').forEach((b) => b.addEventListener('click', async () => {
+    const [id, move] = b.dataset.catMove.split('|');
+    b.disabled = true;
+    try {
+      await api(`/api/admin/categories/${Number(id)}`, { method: 'PUT', body: JSON.stringify({ move }) });
+      adminCache = null; await loadProducts(); renderAdmin();
+    } catch (err) { b.disabled = false; fail(err.message); }
   }));
 }
 
@@ -1029,7 +1119,7 @@ async function addPhotoFiles(files) {
   if (added) status.innerHTML = `<p class="form-ok">${added} photo${added === 1 ? '' : 's'} added — resized automatically for fast loading.</p>`;
 }
 function openProductEditor(product) {
-  const p = product || { name: '', category: CATEGORIES[0], price_paise: '', compare_at_paise: null,
+  const p = product || { name: '', category: CATEGORIES[0] || DEFAULT_CATEGORIES[0], price_paise: '', compare_at_paise: null,
     stock: 10, featured: false, active: true, description: '', images: [] };
   draftImages = (p.images || []).map((i) => i.url);
   $('#adminEditorBody').innerHTML = `
@@ -1037,8 +1127,9 @@ function openProductEditor(product) {
     <p class="fine">Photos upload straight from your phone or computer — no links needed.</p>
     <form id="productForm" class="form-grid" novalidate>
       <label class="field full">Product name<input name="name" required value="${esc(p.name)}" placeholder="e.g. Amigurumi Bunny"></label>
-      <label class="field">Category<select name="category">${CATEGORIES.map((c) =>
-        `<option ${c === p.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label class="field">Category<select name="category">${[...new Set([p.category, ...CATEGORIES].filter(Boolean))].map((c) =>
+        `<option ${c === p.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <small class="fine">Add or rename categories in the Categories tab.</small></label>
       <label class="field">Price (₹)<input name="price" type="text" inputmode="decimal" required
         value="${p.price_paise === '' ? '' : p.price_paise / 100}" placeholder="899"></label>
       <label class="field">Old price (₹, optional)<input name="compare" type="text" inputmode="decimal"
@@ -1315,9 +1406,25 @@ async function loadConfig() {
     $('#topFree').textContent = money(state.config.free_shipping_threshold_paise);
   } catch { /* keep defaults; checkout will show setup state */ }
 }
+async function loadCategories() {
+  try {
+    const { categories } = await api('/api/categories');
+    const list = (categories || []).filter((c) => c && c.name);
+    if (list.length) {
+      state.categories = list;
+      CATEGORIES = list.map((c) => c.name);
+    }
+  } catch { /* keep fallback list */ }
+  // Never orphan a category that products actually use.
+  for (const prod of state.products) {
+    if (prod.category && !CATEGORIES.includes(prod.category)) CATEGORIES.push(prod.category);
+  }
+  if (state.category !== 'All' && !CATEGORIES.includes(state.category)) state.category = 'All';
+}
 async function loadProducts() {
   const { products } = await api('/api/products');
   state.products = products;
+  await loadCategories();
   renderHero(); renderCategories(); renderProducts(); renderCart(); observeReveals();
 }
 (async function boot() {

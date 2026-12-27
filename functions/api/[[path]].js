@@ -390,6 +390,86 @@ async function queueStatusEmail(context, order) {
   return true;
 }
 
+
+// ---- Categories (owner-managed; products.category stores the name) ----
+const DEFAULT_CATEGORIES = ['Amigurumi & Plushies', 'Bags & Totes', 'Flowers & Bouquets',
+  'Wearables', 'Baby & Kids', 'Home Decor', 'Accessories'];
+let categoriesReady = false;
+async function ensureCategories(env) {
+  if (categoriesReady) return true;
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+    await env.DB.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_categories_sort ON categories(sort_order, id)').run();
+    // Seed once (marker in settings) so deleting every category later
+    // does not resurrect the defaults on the next request.
+    let seeded = null;
+    try {
+      seeded = await env.DB.prepare("SELECT value FROM settings WHERE key = 'categories_seeded'").first();
+    } catch { /* settings table missing on very old DBs — fall through to count check */ }
+    if (!seeded) {
+      const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM categories').first();
+      if (!row || row.n === 0) {
+        for (let i = 0; i < DEFAULT_CATEGORIES.length; i++) {
+          await env.DB.prepare('INSERT OR IGNORE INTO categories(name, sort_order) VALUES (?, ?)')
+            .bind(DEFAULT_CATEGORIES[i], i).run();
+        }
+        try {
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO categories(name, sort_order)
+             SELECT DISTINCT category, 100 FROM products WHERE TRIM(category) <> ''`).run();
+        } catch { /* products table shape differs — defaults are enough */ }
+      }
+      try {
+        await env.DB.prepare(
+          "INSERT OR IGNORE INTO settings(key, value) VALUES ('categories_seeded', '1')").run();
+      } catch { /* non-fatal */ }
+    }
+    categoriesReady = true;
+    return true;
+  } catch { return false; }
+}
+async function listCategories(env) {
+  if (await ensureCategories(env)) {
+    try {
+      const rows = (await env.DB.prepare(
+        `SELECT c.id, c.name, c.sort_order, c.created_at,
+                COUNT(p.id) AS product_count
+         FROM categories c LEFT JOIN products p ON p.category = c.name COLLATE NOCASE
+         GROUP BY c.id ORDER BY c.sort_order ASC, c.id ASC`).all()).results || [];
+      if (rows.length) return rows;
+    } catch { /* fall through to product-derived list */ }
+  }
+  // Pre-migration / empty-table fallback: derive from products, else defaults.
+  try {
+    const rows = (await env.DB.prepare(
+      `SELECT category AS name, COUNT(*) AS product_count FROM products
+       WHERE TRIM(category) <> '' GROUP BY category COLLATE NOCASE`).all()).results || [];
+    if (rows.length) {
+      const order = (name) => {
+        const i = DEFAULT_CATEGORIES.findIndex((c) => c.toLowerCase() === name.toLowerCase());
+        return i === -1 ? 100 : i;
+      };
+      return rows
+        .map((r, i) => ({ id: null, name: r.name, sort_order: order(r.name), product_count: r.product_count, _i: i }))
+        .sort((a, b) => a.sort_order - b.sort_order || a._i - b._i)
+        .map(({ _i, ...r }) => r);
+    }
+  } catch { /* ignore */ }
+  return DEFAULT_CATEGORIES.map((name, i) => ({ id: null, name, sort_order: i, product_count: 0 }));
+}
+function validCategoryName(raw) {
+  const name = clean(raw, 60).replace(/\s+/g, ' ');
+  if (name.length < 2) return { error: 'Category name needs at least 2 characters.' };
+  if (name.toLowerCase() === 'all') return { error: '“All” is reserved — pick another category name.' };
+  if (/[<>{}]/.test(name)) return { error: 'Category name cannot contain < > { } characters.' };
+  return { name };
+}
+
 export async function onRequest(context) {
   const { request, env, params } = context;
   const url = new URL(request.url);
@@ -423,6 +503,10 @@ export async function onRequest(context) {
         q: clean(url.searchParams.get('q'), 80),
       });
       return json({ products });
+    }
+
+    if (method === 'GET' && route === 'categories') {
+      return json({ categories: await listCategories(env) });
     }
 
     if (method === 'GET' && parts[0] === 'products' && parts[1]) {
@@ -653,6 +737,106 @@ export async function onRequest(context) {
       if (!user) return err('Please sign in.', 401);
       if (!isOwner(user, env)) return err('Owner access only.', 403);
 
+      if (method === 'GET' && route === 'admin/categories') {
+        return json({ categories: await listCategories(env) });
+      }
+
+      if (method === 'POST' && route === 'admin/categories') {
+        const body = await readJson(request);
+        const { name, error: nameError } = validCategoryName(body.name);
+        if (nameError) return err(nameError);
+        if (!(await ensureCategories(env))) return err('Categories are not available yet. Please try again.', 503);
+        const dupe = await env.DB.prepare('SELECT id FROM categories WHERE name = ? COLLATE NOCASE')
+          .bind(name).first();
+        if (dupe) return err(`Category “${name}” already exists.`, 409, 'category_exists');
+        let sortOrder = Math.floor(Number(body.sort_order));
+        if (!Number.isFinite(sortOrder)) {
+          const row = await env.DB.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM categories').first();
+          sortOrder = (row ? row.m : -1) + 1;
+        }
+        const res = await env.DB.prepare('INSERT INTO categories(name, sort_order) VALUES (?, ?)')
+          .bind(name, sortOrder).run();
+        const category = await env.DB.prepare('SELECT * FROM categories WHERE id = ?')
+          .bind(res.meta.last_row_id).first();
+        return json({ category: { ...category, product_count: 0 }, categories: await listCategories(env) }, 201);
+      }
+
+      if (method === 'PUT' && parts[1] === 'categories' && parts[2]) {
+        const id = Number(parts[2]);
+        if (!Number.isInteger(id)) return err('Category not found.', 404);
+        if (!(await ensureCategories(env))) return err('Categories are not available yet. Please try again.', 503);
+        const existing = await env.DB.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first();
+        if (!existing) return err('Category not found.', 404);
+        const body = await readJson(request);
+
+        // Reorder: swap sort_order with the neighbour in that direction.
+        if (body.move === 'up' || body.move === 'down') {
+          const all = (await env.DB.prepare(
+            'SELECT * FROM categories ORDER BY sort_order ASC, id ASC').all()).results || [];
+          const idx = all.findIndex((c) => c.id === id);
+          const swapIdx = body.move === 'up' ? idx - 1 : idx + 1;
+          if (idx === -1 || swapIdx < 0 || swapIdx >= all.length) {
+            return json({ categories: await listCategories(env) });
+          }
+          // Normalise to dense sort orders, then swap — avoids ties.
+          const reordered = [...all];
+          [reordered[idx], reordered[swapIdx]] = [reordered[swapIdx], reordered[idx]];
+          for (let i = 0; i < reordered.length; i++) {
+            if (reordered[i].sort_order !== i) {
+              await env.DB.prepare('UPDATE categories SET sort_order = ? WHERE id = ?')
+                .bind(i, reordered[i].id).run();
+            }
+          }
+          return json({ categories: await listCategories(env) });
+        }
+
+        let name = existing.name;
+        if (body.name !== undefined) {
+          const checked = validCategoryName(body.name);
+          if (checked.error) return err(checked.error);
+          name = checked.name;
+          const dupe = await env.DB.prepare(
+            'SELECT id FROM categories WHERE name = ? COLLATE NOCASE AND id != ?').bind(name, id).first();
+          if (dupe) return err(`Category “${name}” already exists.`, 409, 'category_exists');
+        }
+        let sortOrder = existing.sort_order;
+        if (body.sort_order !== undefined) {
+          sortOrder = Math.floor(Number(body.sort_order));
+          if (!Number.isFinite(sortOrder)) return err('Sort order must be a number.');
+        }
+        await env.DB.prepare('UPDATE categories SET name = ?, sort_order = ? WHERE id = ?')
+          .bind(name, sortOrder, id).run();
+        // Rename cascade: products store the category name.
+        let productsUpdated = 0;
+        if (name !== existing.name) {
+          const res = await env.DB.prepare(
+            "UPDATE products SET category = ?, updated_at=datetime('now') WHERE category = ? COLLATE NOCASE")
+            .bind(name, existing.name).run();
+          productsUpdated = res.meta ? res.meta.changes : 0;
+        }
+        const category = await env.DB.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first();
+        return json({ category, products_updated: productsUpdated, categories: await listCategories(env) });
+      }
+
+      if (method === 'DELETE' && parts[1] === 'categories' && parts[2]) {
+        const id = Number(parts[2]);
+        if (!Number.isInteger(id)) return err('Category not found.', 404);
+        if (!(await ensureCategories(env))) return err('Categories are not available yet. Please try again.', 503);
+        const existing = await env.DB.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first();
+        if (!existing) return err('Category not found.', 404);
+        const row = await env.DB.prepare(
+          'SELECT COUNT(*) AS n FROM products WHERE category = ? COLLATE NOCASE').bind(existing.name).first();
+        const productCount = row ? row.n : 0;
+        if (productCount > 0) {
+          return json({
+            error: `“${existing.name}” still has ${productCount} product${productCount === 1 ? '' : 's'}. Move ${productCount === 1 ? 'it' : 'them'} to another category first, then delete.`,
+            code: 'category_in_use', product_count: productCount,
+          }, 409);
+        }
+        await env.DB.prepare('DELETE FROM categories WHERE id = ?').bind(id).run();
+        return json({ ok: true, categories: await listCategories(env) });
+      }
+
       if (method === 'GET' && route === 'admin/products') {
         return json({ products: await listProducts(env, { admin: true }) });
       }
@@ -687,6 +871,13 @@ export async function onRequest(context) {
             (compare != null && (!Number.isFinite(compare) || compare < 0 || compare > 100000000)) ||
             !Number.isFinite(stock) || stock < 0 || stock > 100000 || !images.length) {
           return err('Name, category, valid price, stock and at least one photo are required.');
+        }
+        if (await ensureCategories(env)) {
+          try {
+            const row = await env.DB.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM categories').first();
+            await env.DB.prepare('INSERT OR IGNORE INTO categories(name, sort_order) VALUES (?, ?)')
+              .bind(category, (row ? row.m : -1) + 1).run();
+          } catch { /* product save must not fail on category bookkeeping */ }
         }
         const slug = clean(body.slug, 120).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') ||
           name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
