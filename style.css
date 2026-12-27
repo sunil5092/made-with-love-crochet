@@ -997,3 +997,6 @@ footer .fine{color:rgba(253,240,226,.72)}
 @media(max-width:760px){.hero-art{max-width:420px;padding-bottom:1.2rem}.hero-art .hero-shape figcaption{font-size:.64rem;padding:.2rem .45rem;bottom:-.55rem}.hero-art .hero-featured-badge{font-size:.56rem;top:0}}
 /* Scroll reveal loads ahead of viewport — no empty space while scrolling */
 .reveal{transform:translateY(14px);transition:opacity .45s ease var(--d,0ms),transform .45s cubic-bezier(.2,.7,.2,1) var(--d,0ms)}
+/* Hero buttons fit on mobile */
+@media(max-width:760px){.hero-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:.6rem}.hero-actions .btn{width:100%;min-width:0;padding:.85rem .5rem;font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}}
+@media(max-width:420px){.hero-actions{grid-template-columns:1fr}.hero-actions .btn{font-size:.92rem}}
