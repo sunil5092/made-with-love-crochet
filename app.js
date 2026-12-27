@@ -1,182 +1,505 @@
-/* Made With Love Crochet — static GitHub Pages store. All data in localStorage. No backend, no real payments. */
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const INSTA='https://www.instagram.com/made_withlove_crochet/';
-const U=(id,w=900)=>`https://images.unsplash.com/${id}?q=80&w=${w}&auto=format&fit=crop`;
-const FALLBACK=n=>`https://picsum.photos/seed/crochet${n}/900/700`;
-const CATS=['All','Amigurumi & Plushies','Bags & Totes','Flowers & Bouquets','Wearables','Baby & Kids','Home Decor','Accessories'];
-const SEED=[
-{id:'p1',name:'Amigurumi Bunny',cat:'Amigurumi & Plushies',price:799,mrp:999,stock:12,badge:'Bestseller',img:U('photo-1584992236310-6edddc08acff'),desc:'The softest handmade bunny, ~25cm tall, in cream with a blush bow. Baby-safe eyes, washable, and ready to cuddle.'},
-{id:'p2',name:'Crochet Teddy Bear',cat:'Amigurumi & Plushies',price:899,mrp:1199,stock:8,badge:'Handmade',img:U('photo-1615486364134-9b8b1e2e2f2e',900),desc:'Classic teddy in warm caramel, jointed arms, and a tiny hand-stitched heart. A forever gift.'},
-{id:'p3',name:'Baby Octopus Plush',cat:'Amigurumi & Plushies',price:649,mrp:799,stock:15,badge:'New',img:U('photo-1605518216938-7c31b7b14ad0'),desc:'Squishy eight-legged friend in pastel rainbow. Perfect for newborn photos and nursery shelves.'},
-{id:'p4',name:'Chunky Tote Bag',cat:'Bags & Totes',price:1199,mrp:1599,stock:6,badge:'Bestseller',img:U('photo-1590874103328-eac38a683ce7'),desc:'Roomy everyday tote in chunky cotton yarn, reinforced handles, fits a book, bottle and wallet.'},
-{id:'p5',name:'Granny Square Shoulder Bag',cat:'Bags & Totes',price:999,mrp:1299,stock:9,badge:'Handmade',img:U('photo-1544441893-675973e31985'),desc:'Retro granny squares in sunset colours, lined inside, with a magnetic clasp. One of a kind.'},
-{id:'p6',name:'Sunflower Bouquet',cat:'Flowers & Bouquets',price:749,mrp:999,stock:10,badge:'Bestseller',img:U('photo-1597848212624-a19eb35e2651'),desc:'Three big sunflowers that never wilt. Wrapped in kraft paper with a handwritten note.'},
-{id:'p7',name:'Rose Bouquet — 5 Stems',cat:'Flowers & Bouquets',price:899,mrp:1199,stock:7,badge:'Bestseller',img:U('photo-1518895949257-7621c3c786d7'),desc:'Five velvety roses in blush pink. The forever alternative to fresh flowers.'},
-{id:'p8',name:'Lavender Bunch',cat:'Flowers & Bouquets',price:549,mrp:699,stock:14,badge:'New',img:U('photo-1490750967868-88aa4486c946'),desc:'A calming bunch of lavender sprigs — lovely on a desk, bedside or gift hamper.'},
-{id:'p9',name:'Cozy Cloud Cardigan',cat:'Wearables',price:2499,mrp:3299,stock:4,badge:'Handmade',img:U('photo-1576871337622-98d48d1cf531'),desc:'Oversized, cloud-soft cardigan in cream. Made to measure — tell us your size at checkout.'},
-{id:'p10',name:'Baby Booties Set',cat:'Baby & Kids',price:499,mrp:649,stock:20,badge:'New',img:U('photo-1519689680058-324335c77eba'),desc:'Tiny booties for 0–6 months, in soft cotton. Gift-boxed with a matching headband.'},
-{id:'p11',name:'Baby Blanket — Cloud',cat:'Baby & Kids',price:1499,mrp:1899,stock:5,badge:'Handmade',img:U('photo-1522771739844-6a9f6d5f14af'),desc:'Feather-light 75×90cm blanket in a gentle ripple stitch. Machine-washable, baby-safe yarn.'},
-{id:'p12',name:'Crochet Bucket Hat',cat:'Wearables',price:599,mrp:799,stock:11,badge:'',img:U('photo-1521369909029-2afed882baee'),desc:'Sunny-day bucket hat in sage green. One size, stretchy fit, packs flat for travel.'},
-{id:'p13',name:'Scrunchie Set (Pack of 3)',cat:'Accessories',price:299,mrp:449,stock:30,badge:'',img:U('photo-1595476108010-b4d1f102b1b1'),desc:'Three velvet-soft scrunchies — blush, cream and terracotta. Gentle on hair, zero crease.'},
-{id:'p14',name:'Mandala Wall Hanging',cat:'Home Decor',price:1099,mrp:1399,stock:6,badge:'Handmade',img:U('photo-1513519245088-0e12902e5a38'),desc:'40cm mandala in natural cotton on a wooden ring. Instant warmth for any wall.'},
-{id:'p15',name:'Coaster Set (Pack of 4)',cat:'Home Decor',price:399,mrp:549,stock:18,badge:'',img:U('photo-1607453998774-d533f65dac99'),desc:'Four boho coasters in terracotta tones. Protects tables, sparks compliments.'}];
-/* Multiple images per product (max 5). Old products with only `img` migrate to images[0]. */
-const MAX_IMAGES=5;
-/* Extra gallery shots per seed product — different angles / yarn / detail views. */
-const SEED_EXTRA={
-p1:[U('photo-1615486363813-1f5b1a5d1b1e'),U('photo-1605518216938-7c31b7b14ad0'),U('photo-1519689680058-324335c77eba')],
-p2:[U('photo-1615486363813-1f5b1a5d1b1e'),U('photo-1584992236310-6edddc08acff')],
-p3:[U('photo-1584992236310-6edddc08acff'),U('photo-1490750967868-88aa4486c946'),U('photo-1519689680058-324335c77eba')],
-p4:[U('photo-1544441893-675973e31985'),U('photo-1584992236310-6edddc08acff'),U('photo-1590874103328-eac38a683ce7')],
-p5:[U('photo-1590874103328-eac38a683ce7'),U('photo-1584992236310-6edddc08acff')],
-p6:[U('photo-1490750967868-88aa4486c946'),U('photo-1518895949257-7621c3c786d7'),U('photo-1584992236310-6edddc08acff')],
-p7:[U('photo-1490750967868-88aa4486c946'),U('photo-1597848212624-a19eb35e2651')],
-p8:[U('photo-1518895949257-7621c3c786d7'),U('photo-1597848212624-a19eb35e2651'),U('photo-1584992236310-6edddc08acff')],
-p9:[U('photo-1544441893-675973e31985'),U('photo-1445205170230-053b83016050'),U('photo-1584992236310-6edddc08acff')],
-p10:[U('photo-1522771739844-6a9f6d5f14af'),U('photo-1519689680058-324335c77eba'),U('photo-1584992236310-6edddc08acff')],
-p11:[U('photo-1519689680058-324335c77eba'),U('photo-1584992236310-6edddc08acff'),U('photo-1522771739844-6a9f6d5f14af')],
-p12:[U('photo-1544441893-675973e31985'),U('photo-1584992236310-6edddc08acff')],
-p13:[U('photo-1584992236310-6edddc08acff'),U('photo-1595476108010-b4d1f102b1b1')],
-p14:[U('photo-1513519245088-0e12902e5a38'),U('photo-1584992236310-6edddc08acff'),U('photo-1607453998774-d533f65dac99')],
-p15:[U('photo-1513519245088-0e12902e5a38'),U('photo-1584992236310-6edddc08acff')]};
-SEED.forEach(p=>{p.images=[p.img,...(SEED_EXTRA[p.id]||[])].slice(0,MAX_IMAGES-1).filter(Boolean);});
-function getImages(p){if(!p)return[];if(Array.isArray(p.images)&&p.images.filter(Boolean).length)return p.images.filter(Boolean).slice(0,MAX_IMAGES);if(p.img)return[p.img];return[];}
-function coverImg(p){const im=getImages(p);return im.length?im[0]:FALLBACK((p&&p.id?p.id.slice(1):1)||1);}
-function normalizeProducts(list){return (list||[]).map(p=>{const images=getImages(p);return {...p,images,img:images[0]||p.img||''};});}
-const load=(k,f)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?f:v}catch(e){return f}};
-const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
-let products=load('mwl_products',null); if(!products||!products.length){products=SEED;save('mwl_products',products);} else {products=normalizeProducts(products);}
-let settings=load('mwl_settings',{storeName:'Made With Love Crochet',instagram:INSTA,upiId:'',razorpayKeyId:'',freeShip:999,shipping:79});
-let cart=load('mwl_cart',[]), wishlist=load('mwl_wishlist',[]), users=load('mwl_users',[{name:'Demo Customer',email:'demo@madewithlove.in',pass:'demo123'}]), session=load('mwl_session',null), orders=load('mwl_orders',[]);
-let cat='All', q='', sort='featured', wishOnly=false;
-const inr=n=>'₹'+Number(n).toLocaleString('en-IN');
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;$('#toastRoot').appendChild(t);setTimeout(()=>t.remove(),2600);}
-function imgTag(p,cls){return `<img class="${cls||''}" src="${esc(coverImg(p))}" alt="${esc(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK(p.id.slice(1)||1)}'">`;}
-function imgTagUrl(url,alt,cls,seed){return `<img class="${cls||''}" src="${esc(url)}" alt="${esc(alt)}" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK(seed||1)}'">`;}
-function renderCats(){$('#catChips').innerHTML=CATS.map(c=>`<button class="chip ${c===cat?'active':''}" onclick="setCat('${c}')">${c}</button>`).join('');}
-function setCat(c){cat=c;renderCats();renderProducts();}
-function getFiltered(){let l=products.filter(p=>(cat==='All'||p.cat===cat)&&(p.name+' '+p.desc+' '+p.cat).toLowerCase().includes(q.toLowerCase()));if(wishOnly)l=l.filter(p=>wishlist.includes(p.id));if(sort==='low')l=[...l].sort((a,b)=>a.price-b.price);if(sort==='high')l=[...l].sort((a,b)=>b.price-a.price);if(sort==='name')l=[...l].sort((a,b)=>a.name.localeCompare(b.name));return l;}
-function renderProducts(){const l=getFiltered();$('#resultCount').textContent=l.length+' piece(s)';$('#productGrid').innerHTML=l.length?l.map(p=>{const imgs=getImages(p);return `
-<article class="card reveal in">${p.badge?`<span class="tag">✦ ${esc(p.badge)}</span>`:''}<button class="heart ${wishlist.includes(p.id)?'on':''}" onclick="toggleWish('${p.id}')" title="Wishlist">${wishlist.includes(p.id)?'♥':'♡'}</button>
-<div onclick="quickView('${p.id}')" style="cursor:pointer"><div class="card-media">${imgTag(p)}${imgs[1]?imgTagUrl(imgs[1],p.name+' — second view','card-img-alt',p.id.slice(1)||1):''}${imgs.length>1?`<span class="img-count">📷 ${imgs.length} photos</span>`:''}</div><div class="card-body"><div class="cat">${esc(p.cat)}</div><h3>${esc(p.name)}</h3><p style="color:var(--muted);font-size:14px;margin:0 0 8px">${esc(p.desc.slice(0,90))}…</p><span class="price">${inr(p.price)}</span><span class="mrp">${inr(p.mrp)}</span> <span class="stock">• ${p.stock>0?p.stock+' in stock':'Sold out'}</span>
-<div class="card-actions"><button class="btn small" onclick="event.stopPropagation();addToCart('${p.id}')" ${p.stock<=0?'disabled':''}>Add to basket</button><button class="btn ghost small" onclick="event.stopPropagation();quickView('${p.id}')">Quick view</button></div></div></div></article>`;}).join(''):`<div class="empty">No pieces match that search yet. Try another word, or DM us on Instagram for a custom order — <a href="${INSTA}" target="_blank" rel="noopener">@made_withlove_crochet</a>.</div>`;}
-function toggleWish(id){wishlist=wishlist.includes(id)?wishlist.filter(x=>x!==id):[...wishlist,id];save('mwl_wishlist',wishlist);renderProducts();updateCounts();toast(wishlist.includes(id)?'Saved to wishlist ♡':'Removed from wishlist');}
-function addToCart(id,qty=1){const p=products.find(x=>x.id===id);if(!p||p.stock<=0)return toast('Sorry, that piece is sold out.');const it=cart.find(x=>x.id===id);if(it)it.qty=Math.min(it.qty+qty,p.stock);else cart.push({id,qty});save('mwl_cart',cart);updateCounts();renderCart();toast(p.name+' added to basket 🧺');}
-function updateCounts(){const n=cart.reduce((a,c)=>a+c.qty,0);$('#cartCount').textContent=n;const w=$('#wishCount');w.style.display=wishlist.length?'grid':'none';w.textContent=wishlist.length;$('#accountBtn').textContent=session?'👤 '+(session.name||'').split(' ')[0]:'👤';}
-function cartTotal(){return cart.reduce((a,c)=>{const p=products.find(x=>x.id===c.id);return a+(p?p.price*c.qty:0)},0);}
-function renderCart(){const t=cartTotal(),free=settings.freeShip,ship=t===0?0:(t>=free?0:settings.shipping);
-$('#shipBar').innerHTML=t>=free?`<p>🎉 You've unlocked <b>FREE shipping</b>!</p>`:`<p>Add <b>${inr(free-t)}</b> more for free shipping</p><div class="progress"><i style="width:${Math.min(100,t/free*100)}%"></i></div>`;
-$('#cartItems').innerHTML=cart.length?cart.map(c=>{const p=products.find(x=>x.id===c.id);if(!p)return'';return `<div class="cart-item">${imgTag(p)}<div style="flex:1"><b>${esc(p.name)}</b><br><span style="color:var(--muted)">${inr(p.price)} each</span><div class="qty"><button onclick="chgQty('${p.id}',-1)">−</button>${c.qty}<button onclick="chgQty('${p.id}',1)">+</button></div></div><div><b>${inr(p.price*c.qty)}</b><br><button class="btn ghost small" onclick="removeItem('${p.id}')">Remove</button></div></div>`;}).join(''):'<div class="empty">Your basket is empty — go find something soft. 🧶</div>';
-$('#cartTotals').innerHTML=`<p>Subtotal: <b>${inr(t)}</b><br>Shipping: <b>${t===0?'—':ship===0?'FREE':inr(ship)}</b><br>Total: <b style="font-size:20px">${inr(t+ship)}</b></p>`;
-$('#checkoutBtn').style.display=cart.length?'block':'none';}
-function chgQty(id,d){const it=cart.find(x=>x.id===id);if(!it)return;const p=products.find(x=>x.id===id);it.qty+=d;if(it.qty<=0)cart=cart.filter(x=>x.id!==id);if(p&&it.qty>p.stock)it.qty=p.stock;save('mwl_cart',cart);updateCounts();renderCart();}
-function removeItem(id){cart=cart.filter(x=>x.id!==id);save('mwl_cart',cart);updateCounts();renderCart();}
-function openCart(){renderCart();$('#cartDrawer').classList.add('open');} function closeCart(){$('#cartDrawer').classList.remove('open');}
-function openModal(id){$('#'+id).classList.add('open');} function closeModal(id){$('#'+id).classList.remove('open');}
-/* Quick-view gallery — multiple images, arrows / thumbnails / dots / keyboard / swipe */
-let qvId=null, qvIdx=0, qvTouchX=null;
-function quickView(id){const p=products.find(x=>x.id===id);if(!p)return;qvId=id;qvIdx=0;renderQv();openModal('quickModal');}
-function renderQv(){const p=products.find(x=>x.id===qvId);if(!p)return;const imgs=getImages(p);qvIdx=Math.max(0,Math.min(qvIdx,imgs.length-1));
-$('#quickBody').innerHTML=`<div class="qv"><div class="qv-gallery"><div class="qv-main" id="qvMainWrap">${imgTagUrl(imgs[qvIdx],p.name+' — photo '+(qvIdx+1)+' of '+imgs.length,'qv-main-img',p.id.slice(1)||1)}${imgs.length>1?`<button class="qv-arrow left" onclick="qvPrev()" aria-label="Previous photo">‹</button><button class="qv-arrow right" onclick="qvNext()" aria-label="Next photo">›</button><span class="qv-counter">${qvIdx+1} / ${imgs.length}</span>`:''}</div>${imgs.length>1?`<div class="qv-thumbs">${imgs.map((u,i)=>`<button class="qv-thumb ${i===qvIdx?'active':''}" onclick="qvGo(${i})" aria-label="Photo ${i+1}">${imgTagUrl(u,p.name+' thumbnail '+(i+1),'',p.id.slice(1)+i)}</button>`).join('')}</div><div class="qv-dots">${imgs.map((_,i)=>`<button class="qv-dot ${i===qvIdx?'active':''}" onclick="qvGo(${i})" aria-label="Go to photo ${i+1}"></button>`).join('')}</div>`:''}</div><div><div class="cat">${esc(p.cat)}</div><h2>${esc(p.name)}</h2><p>${esc(p.desc)}</p><p><span class="price" style="font-size:26px">${inr(p.price)}</span> <span class="mrp">${inr(p.mrp)}</span></p><p class="stock">${p.stock>0?p.stock+' in stock • Made to order in 2–5 days':'Sold out — DM us for a remake'}</p><button class="btn block" onclick="addToCart('${p.id}');closeModal('quickModal');openCart()">Add to basket 🧺</button><a class="btn ghost block" style="margin-top:8px;text-align:center" href="${INSTA}" target="_blank" rel="noopener">Ask about this on Instagram →</a></div></div>`;
-const wrap=$('#qvMainWrap');if(wrap){wrap.addEventListener('touchstart',e=>{qvTouchX=e.changedTouches[0].clientX;},{passive:true});wrap.addEventListener('touchend',e=>{if(qvTouchX==null)return;const dx=e.changedTouches[0].clientX-qvTouchX;qvTouchX=null;if(Math.abs(dx)>40){dx<0?qvNext():qvPrev();}},{passive:true});}}
-function qvGo(i){qvIdx=i;renderQv();}
-function qvNext(){const p=products.find(x=>x.id===qvId);if(!p)return;qvIdx=(qvIdx+1)%getImages(p).length;renderQv();}
-function qvPrev(){const p=products.find(x=>x.id===qvId);if(!p)return;const n=getImages(p).length;qvIdx=(qvIdx-1+n)%n;renderQv();}
-/* Gram */
-function renderGram(){const tiles=[['photo-1584992236310-6edddc08acff','Yarn day'],['photo-1597848212624-a19eb35e2651','Sunflowers'],['photo-1518895949257-7621c3c786d7','Roses'],['photo-1544441893-675973e31985','Tote drop']];$('#gramGrid').innerHTML=tiles.map(([id,l],i)=>`<a href="${INSTA}" target="_blank" rel="noopener"><img src="${U(id,700)}" alt="${l} — Made With Love Crochet on Instagram" onerror="this.onerror=null;this.src='${FALLBACK(i+20)}'"><span>📸 ${l} • @made_withlove_crochet</span></a>`).join('');}
-/* Auth */
-function openAuth(){const s=session;$('#authBody').innerHTML=s?`<h2>Hello, ${esc(s.name)} 👋</h2><p>${esc(s.email)}</p><h3>Your orders</h3>${myOrdersHtml()}<button class="btn ghost block" onclick="logout()">Log out</button>`:`<h2>Create an account / Log in</h2><p style="color:var(--muted)">Save your basket, track orders and check out faster. Demo: demo@madewithlove.in / demo123</p>
-<label>Name (for register)</label><input id="auName" placeholder="Your name"><label>Email</label><input id="auEmail" placeholder="you@example.com"><label>Password</label><input id="auPass" type="password" placeholder="••••••••">
-<button class="btn block" style="margin-top:14px" onclick="doLogin()">Log in</button><button class="btn ghost block" style="margin-top:8px" onclick="doRegister()">Create account</button><p id="auMsg"></p>`;openModal('authModal');}
-function myOrdersHtml(){const mine=orders.filter(o=>session&&o.email===session.email);return mine.length?mine.map(o=>`<p><b>${o.code}</b> — ${inr(o.total)} — ${o.status} — ${o.date}</p>`).join(''):'<p style="color:var(--muted)">No orders yet.</p>';}
-function doRegister(){const name=$('#auName').value.trim(),email=$('#auEmail').value.trim().toLowerCase(),pass=$('#auPass').value;if(!name||!email||pass.length<4)return $('#auMsg').textContent='Please add your name, a valid email and a password (4+ characters).';if(users.find(u=>u.email===email))return $('#auMsg').textContent='That email already has an account — try logging in.';users.push({name,email,pass});save('mwl_users',users);session={name,email};save('mwl_session',session);updateCounts();closeModal('authModal');toast('Welcome, '+name+'! Account created 💛');}
-function doLogin(){const email=$('#auEmail').value.trim().toLowerCase(),pass=$('#auPass').value;const u=users.find(x=>x.email===email&&x.pass===pass);if(!u)return $('#auMsg').textContent='Email or password did not match. Try the demo account, or register.';session={name:u.name,email};save('mwl_session',session);updateCounts();closeModal('authModal');toast('Welcome back, '+u.name+'!');}
-function logout(){session=null;save('mwl_session',null);updateCounts();closeModal('authModal');toast('Logged out.');}
+/* Made With Love Crochet — shared-backend storefront (Cloudflare Pages + D1 + Razorpay) */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const CATEGORIES = ['Amigurumi & Plushies','Bags & Totes','Flowers & Bouquets','Wearables','Baby & Kids','Home Decor','Accessories'];
+const state = {
+  products: [], config: { payments_configured: false, free_shipping_threshold_paise: 99900, shipping_fee_paise: 7900 },
+  category: 'All', query: '', sort: 'featured', wishlistOnly: false,
+  cart: JSON.parse(localStorage.getItem('mwl_cart') || '[]'),
+  wishlist: JSON.parse(localStorage.getItem('mwl_wishlist') || '[]'),
+  token: localStorage.getItem('mwl_token') || '', user: null, adminTab: 'products',
+};
+const money = (paise) => '₹' + (Number(paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: paise % 100 ? 2 : 0 });
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const heartSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20.5C7 16.5 3.5 13.2 3.5 9.6 3.5 6.9 5.6 5 8 5c1.7 0 3.2.9 4 2.2C12.8 5.9 14.3 5 16 5c2.4 0 4.5 1.9 4.5 4.6 0 3.6-3.5 6.9-8.5 10.9Z"/></svg>';
 
-/* Checkout — COD works end-to-end. UPI & Razorpay are placeholders only. No real payment is taken. */
-let payMethod='cod';
-function openCheckout(){if(!cart.length)return toast('Your basket is empty.');closeCart();const t=cartTotal(),ship=t>=settings.freeShip?0:settings.shipping;
-$('#checkoutBody').innerHTML=`<h2>Checkout</h2><p>Order total: <b>${inr(t+ship)}</b> (incl. ${ship===0?'free':inr(ship)} shipping)</p>
-<label>Full name</label><input id="coName" value="${session?esc(session.name):''}">
-<label>Email</label><input id="coEmail" value="${session?esc(session.email):''}" placeholder="you@example.com">
-<label>Phone</label><input id="coPhone" placeholder="98765 43210">
-<label>Delivery address</label><textarea id="coAddr" rows="3" placeholder="House no, street, city, PIN"></textarea>
-<h3>Payment method</h3>
-<label class="pay"><input type="radio" name="pay" value="cod" checked onchange="payMethod='cod'"><span><b>Cash on Delivery (COD) — live now</b><small>Pay when your order arrives. No payment needed today.</small></span></label>
-<label class="pay"><input type="radio" name="pay" value="upi" onchange="payMethod='upi'"><span><b>UPI — coming soon</b><small>UPI ID will appear here once the owner adds it in Store Settings.</small></span></label>
-<label class="pay"><input type="radio" name="pay" value="razorpay" onchange="payMethod='razorpay'"><span><b>Razorpay — coming soon</b><small>Online card / UPI payment via Razorpay. The owner adds their Razorpay Key ID in Store Settings later — no key is stored in this demo.</small></span></label>
-<p id="coMsg" style="color:#A94F2E;font-weight:700"></p>
-<button class="btn block" onclick="placeOrder(${t},${ship})">Place order • ${inr(t+ship)}</button>
-<p style="color:var(--muted);font-size:13px">By placing an order you agree to handmade dispatch in 2–5 days. Custom colours? Add a note in your address field.</p>`;
-openModal('checkoutModal');}
-function placeOrder(t,ship){const name=$('#coName').value.trim(),email=$('#coEmail').value.trim().toLowerCase(),phone=$('#coPhone').value.trim(),addr=$('#coAddr').value.trim();
-if(!name||!email||!addr)return $('#coMsg').textContent='Please fill name, email and delivery address.';
-if(payMethod!=='cod'){ $('#coMsg').textContent=payMethod==='upi'?'UPI is not live yet — please choose Cash on Delivery for now.':'Razorpay is not connected yet (no Key ID added) — please choose Cash on Delivery for now.'; return;}
-const code='MWL-'+Math.floor(100000+Math.random()*900000);
-const order={code,email,name,phone,addr,items:cart.map(c=>{const p=products.find(x=>x.id===c.id);return {id:c.id,name:p?p.name:'',price:p?p.price:0,qty:c.qty}}),total:t+ship,status:'Confirmed — being handmade',date:new Date().toLocaleDateString('en-IN'),pay:'COD'};
-orders.unshift(order);save('mwl_orders',orders);
-cart.forEach(c=>{const p=products.find(x=>x.id===c.id);if(p)p.stock=Math.max(0,p.stock-c.qty);});save('mwl_products',products);
-cart=[];save('mwl_cart',cart);updateCounts();renderProducts();
-$('#checkoutBody').innerHTML=`<div style="text-align:center;padding:10px"><div style="font-size:56px">🎉</div><h2>Order placed!</h2><p>Thank you, ${esc(name)}. Your handmade pieces are being made with love.</p><p style="font-size:22px"><b>Order code: ${code}</b></p><p>Payment: <b>Cash on Delivery — ${inr(order.total)}</b><br>Keep this code to track your order below, or in My Account.</p><button class="btn" onclick="closeModal('checkoutModal')">Continue shopping</button></div>`;toast('Order '+code+' placed!');}
-/* Track */
-function trackOrder(){const code=$('#trackCode').value.trim().toUpperCase(),email=$('#trackEmail').value.trim().toLowerCase();const o=orders.find(x=>x.code===code&&x.email===email);$('#trackResult').innerHTML=o?`✅ <b>${o.code}</b> — <b>${o.status}</b><br>${o.items.map(i=>i.qty+' × '+esc(i.name)).join('<br>')}<br>Total ${inr(o.total)} • ${o.date}`:'No order found with that code + email. Check the code from your confirmation (e.g. MWL-123456).';}
-/* Admin */
-const hashPass=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return 'h'+h;};
-let adminAuthed=false, adminTab='products';
-function showAdmin(){ $('#shopView').style.display='none'; $('#adminView').style.display='block'; window.scrollTo(0,0); renderAdminGate(); }
-function showShop(){ $('#adminView').style.display='none'; $('#shopView').style.display='block'; }
-function renderAdminGate(){const stored=load('mwl_owner_pass',null);const g=$('#adminGate'),b=$('#adminBody');
-if(adminAuthed){g.innerHTML='';b.style.display='block';renderAdmin();return;}
-b.style.display='none';
-g.innerHTML=stored?`<div class="modal-card narrow" style="margin:20px auto"><h2>Owner sign-in 🔐</h2><p style="color:var(--muted)">Enter the passcode you set for this dashboard.</p><label>Passcode</label><input id="adPass" type="password"><p id="adMsg"></p><button class="btn block" onclick="adminLogin()">Unlock dashboard</button><p style="font-size:13px;color:var(--muted)">Forgot it? Clear this browser's site data for this page, or use “Reset passcode” in your browser console — the passcode lives only in this browser's localStorage, so it is not recoverable from GitHub.</p></div>`
-:`<div class="modal-card narrow" style="margin:20px auto"><h2>Set your owner passcode 🔐</h2><p style="color:var(--muted)">First time here — choose a passcode for the Owner Dashboard. <b>Write it down.</b> It is stored only in this browser (localStorage), not on GitHub, and anyone with this browser can reset it by clearing site data — so this demo dashboard is for a single-owner device, not for shared computers.</p><label>Choose a passcode (4+ characters)</label><input id="adPass" type="password"><label>Repeat passcode</label><input id="adPass2" type="password"><p id="adMsg"></p><button class="btn block" onclick="adminSetup()">Set passcode &amp; open dashboard</button></div>`;}
-function adminSetup(){const a=$('#adPass').value,b=$('#adPass2').value;if(a.length<4)return $('#adMsg').textContent='Passcode needs 4+ characters.';if(a!==b)return $('#adMsg').textContent='Passcodes do not match.';save('mwl_owner_pass',hashPass(a));adminAuthed=true;renderAdminGate();toast('Owner passcode set — dashboard unlocked.');}
-function adminLogin(){const a=$('#adPass').value;if(hashPass(a)===load('mwl_owner_pass',null)){adminAuthed=true;renderAdminGate();}else $('#adMsg').textContent='Wrong passcode — try again.';}
-function renderAdmin(){$$('#adminBody .tabs .btn').forEach(b=>b.className='btn ghost small'+(b.dataset.tab===adminTab?'':'')+(b.dataset.tab===adminTab?'':''));
-const c=$('#adminContent');
-if(adminTab==='products'){c.innerHTML=`<button class="btn" onclick="editProduct('')">+ Add new product</button><div id="pf"></div><table><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th></th></tr>${products.map(p=>`<tr><td><b>${esc(p.name)}</b><br><small>${esc(p.desc.slice(0,60))}…</small></td><td>${esc(p.cat)}</td><td>${inr(p.price)} <s>${inr(p.mrp)}</s></td><td>${p.stock}</td><td><button class="btn ghost small" onclick="editProduct('${p.id}')">Edit</button> <button class="btn ghost small" onclick="delProduct('${p.id}')">Delete</button></td></tr>`).join('')}</table>`;}
-if(adminTab==='orders'){c.innerHTML=orders.length?`<table><tr><th>Code</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th></tr>${orders.map((o,i)=>`<tr><td><b>${o.code}</b><br>${o.date}</td><td>${esc(o.name)}<br>${esc(o.email)}</td><td>${o.items.map(x=>x.qty+' × '+esc(x.name)).join('<br>')}</td><td>${inr(o.total)}<br>${o.pay}</td><td><select onchange="setStatus(${i},this.value)">${['Confirmed — being handmade','Packed','Shipped','Delivered','Cancelled'].map(s=>`<option ${o.status===s?'selected':''}>${s}</option>`).join('')}</select></td></tr>`).join('')}</table>`:'<div class="empty">No orders yet. Place a test COD order from the shop to see it here.</div>';}
-if(adminTab==='customers'){c.innerHTML=users.length?`<table><tr><th>Name</th><th>Email</th></tr>${users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td></tr>`).join('')}</table>`:'<div class="empty">No customers yet.</div>';}
-if(adminTab==='settings'){c.innerHTML=`<h3>Store settings</h3><label>Store name</label><input id="sName" value="${esc(settings.storeName)}"><label>Instagram URL</label><input id="sInsta" value="${esc(settings.instagram)}"><label>UPI ID (for UPI payment later)</label><input id="sUpi" value="${esc(settings.upiId)}" placeholder="yourname@okhdfcbank"><label>Razorpay Key ID — add later, leave blank for now</label><input id="sRzp" value="${esc(settings.razorpayKeyId)}" placeholder="rzp_test_… — paste your Key ID here when ready. Never paste the Key Secret here."><p style="color:var(--muted);font-size:13px">Razorpay checkout code is a placeholder until a Key ID is saved. No real payments are taken by this static site — Razorpay needs its JS checkout, which the owner wires in after adding the Key ID (see README.md).</p><label>Free shipping over (₹)</label><input id="sFree" type="number" value="${settings.freeShip}"><label>Shipping fee (₹)</label><input id="sShip" type="number" value="${settings.shipping}"><button class="btn" style="margin-top:12px" onclick="saveSettings()">Save settings</button><p id="sMsg"></p>`;}}
-function setStatus(i,v){orders[i].status=v;save('mwl_orders',orders);toast('Order '+orders[i].code+' → '+v);}
-function saveSettings(){settings={...settings,storeName:$('#sName').value.trim()||settings.storeName,instagram:$('#sInsta').value.trim()||INSTA,upiId:$('#sUpi').value.trim(),razorpayKeyId:$('#sRzp').value.trim(),freeShip:Number($('#sFree').value)||999,shipping:Number($('#sShip').value)||79};save('mwl_settings',settings);$('#topFree').textContent=inr(settings.freeShip);$('#sMsg').textContent='Settings saved — the shop updated instantly.';toast('Settings saved.');}
-/* Multiple-images editor for the Owner Dashboard (max 5, first = cover) */
-let formImages=[];
-function renderImgEditor(){const el=$('#imgEditor');if(!el)return;
-el.innerHTML=`<p style="color:var(--muted);font-size:13px;margin:4px 0 10px"><b>${formImages.length} / ${MAX_IMAGES} images</b> — the first image is the cover (shown on the product card &amp; in the cart). Add up to ${MAX_IMAGES} photos per product.</p>
-${formImages.length?formImages.map((u,i)=>`<div class="img-slot"><img src="${esc(u)}" alt="Photo ${i+1}" onerror="this.onerror=null;this.src='${FALLBACK(i+1)}'"><div style="flex:1"><input value="${esc(u)}" onchange="formImages[${i}]=this.value.trim()" placeholder="https://…"><small style="color:var(--muted)">${i===0?'★ Cover image':('Photo '+(i+1))}</small></div><div class="img-slot-btns"><button class="btn ghost small" onclick="imgMove(${i},-1)" ${i===0?'disabled':''} title="Move up">↑</button><button class="btn ghost small" onclick="imgMove(${i},1)" ${i===formImages.length-1?'disabled':''} title="Move down">↓</button>${i!==0?`<button class="btn ghost small" onclick="imgSetCover(${i})" title="Make cover">★ Cover</button>`:''}<button class="btn ghost small" onclick="imgRemove(${i})" title="Remove photo">✕</button></div></div>`).join(''):'<div class="empty" style="padding:16px">No photos yet — add at least 1 image below.</div>'}
-<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="newImgUrl" placeholder="Paste an image URL (Unsplash / any direct link)…" style="flex:1;min-width:220px"><button class="btn small" onclick="imgAddUrl()">+ Add by URL</button></div>
-<label style="margin-top:12px">…or upload photos (you can select several at once — saved as data URLs in this browser)</label><input id="fFiles" type="file" accept="image/*" multiple onchange="imgUploadFiles(this)">`;}
-function imgAddUrl(){const inp=$('#newImgUrl');const url=inp.value.trim();if(!url)return toast('Paste an image URL first.');if(formImages.length>=MAX_IMAGES)return toast('That is the maximum — '+MAX_IMAGES+' images per product. Remove one to add another.');formImages.push(url);renderImgEditor();toast('Photo added — save the product to keep it.');}
-function imgRemove(i){formImages.splice(i,1);renderImgEditor();}
-function imgMove(i,d){const j=i+d;if(j<0||j>=formImages.length)return;[formImages[i],formImages[j]]=[formImages[j],formImages[i]];renderImgEditor();}
-function imgSetCover(i){const u=formImages.splice(i,1)[0];formImages.unshift(u);renderImgEditor();toast('Cover photo updated.');}
-function imgUploadFiles(input){const files=[...input.files];if(!files.length)return;const room=MAX_IMAGES-formImages.length;if(room<=0){toast('That is the maximum — '+MAX_IMAGES+' images per product.');input.value='';return;}const take=files.slice(0,room);if(files.length>room)toast('Only '+room+' more photo(s) fit — the first '+room+' were added.');let done=0;take.forEach(f=>{const r=new FileReader();r.onload=()=>{formImages.push(r.result);done++;if(done===take.length){renderImgEditor();toast('Photo(s) ready — save the product to keep them.');}};r.readAsDataURL(f);});input.value='';}
-function editProduct(id){const p=id?products.find(x=>x.id===id):{id:'p'+Date.now(),name:'',cat:CATS[1],price:499,mrp:699,stock:10,badge:'New',img:'',desc:''};
-formImages=id?getImages(p).slice():[];
-$('#adminContent').innerHTML=`<h3>${id?'Edit':'Add'} product</h3>
-<label>Name</label><input id="fName" value="${esc(p.name)}"><label>Category</label><select id="fCat">${CATS.slice(1).map(c=>`<option ${p.cat===c?'selected':''}>${c}</option>`).join('')}</select>
-<label>Price (₹)</label><input id="fPrice" type="number" value="${p.price}"><label>MRP (₹)</label><input id="fMrp" type="number" value="${p.mrp}">
-<label>Stock</label><input id="fStock" type="number" value="${p.stock}"><label>Badge</label><input id="fBadge" value="${esc(p.badge)}" placeholder="Bestseller / New / Handmade">
-<label>Description</label><textarea id="fDesc" rows="3">${esc(p.desc)}</textarea>
-<label>Product photos (up to ${MAX_IMAGES})</label><div id="imgEditor"></div>
-<button class="btn" style="margin-top:12px" onclick="saveProduct('${p.id}')">Save product</button> <button class="btn ghost" onclick="renderAdmin()">Cancel</button>`;
-renderImgEditor();}
-function saveProduct(id){const images=formImages.map(u=>String(u||'').trim()).filter(Boolean).slice(0,MAX_IMAGES);if(!images.length)return toast('Add at least 1 photo for the product.');const v={id,name:$('#fName').value.trim(),cat:$('#fCat').value,price:Number($('#fPrice').value)||0,mrp:Number($('#fMrp').value)||0,stock:Number($('#fStock').value)||0,badge:$('#fBadge').value.trim(),desc:$('#fDesc').value.trim(),images,img:images[0]};if(!v.name)return toast('Give the product a name.');const i=products.findIndex(x=>x.id===id);if(i>=0)products[i]=v;else products.push(v);save('mwl_products',products);renderProducts();renderAdmin();toast('Product saved with '+images.length+' photo(s) — live on the shop now.');}
-function delProduct(id){if(!confirm('Delete this product from the shop?'))return;products=products.filter(x=>x.id!==id);save('mwl_products',products);renderProducts();renderAdmin();}
-/* Routing & init */
-function route(){if(location.hash.startsWith('#/admin'))showAdmin();else showShop();}
-window.addEventListener('hashchange',route);
-$('#searchInput').addEventListener('input',e=>{q=e.target.value;renderProducts();});
-$('#sortSelect').addEventListener('change',e=>{sort=e.target.value;renderProducts();});
-$('#wishOnly').addEventListener('change',e=>{wishOnly=e.target.checked;renderProducts();});
-$('#cartBtn').onclick=openCart; $('#accountBtn').onclick=openAuth; $('#wishBtn').onclick=()=>{wishOnly=true;$('#wishOnly').checked=true;document.querySelector('#categories').scrollIntoView();renderProducts();};
-$('#trackBtn').onclick=trackOrder;
-$$('#adminBody .tabs .btn[data-tab]').forEach(b=>b.onclick=()=>{adminTab=b.dataset.tab;renderAdmin();});
-$('#adminLogout').onclick=()=>{adminAuthed=false;renderAdminGate();toast('Dashboard locked.');};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeCart();$$('.modal').forEach(m=>m.classList.remove('open'));}if($('#quickModal').classList.contains('open')){if(e.key==='ArrowRight')qvNext();if(e.key==='ArrowLeft')qvPrev();}});
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in')}),{threshold:.12});
-$$('.reveal').forEach(el=>io.observe(el));
-$('#topFree').textContent=inr(settings.freeShip);
-renderCats();renderProducts();renderGram();updateCounts();renderCart();route();
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { 'content-type': 'application/json', ...(state.token ? { authorization: `Bearer ${state.token}` } : {}), ...(options.headers || {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { data, status: res.status });
+  return data;
+}
+let toastTimer;
+function toast(message) {
+  const el = $('#toast'); el.textContent = message; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3400);
+}
+function saveCart() { localStorage.setItem('mwl_cart', JSON.stringify(state.cart)); renderCart(); }
+function saveWishlist() { localStorage.setItem('mwl_wishlist', JSON.stringify(state.wishlist)); renderCounts(); }
+function productById(id) { return state.products.find((p) => p.id === Number(id)); }
+function cartLines() {
+  return state.cart.map((line) => ({ ...line, product: productById(line.product_id) })).filter((l) => l.product);
+}
+function cartTotals() {
+  const lines = cartLines();
+  const subtotal = lines.reduce((sum, l) => sum + l.product.price_paise * l.quantity, 0);
+  const shipping = subtotal === 0 || subtotal >= state.config.free_shipping_threshold_paise ? 0 : state.config.shipping_fee_paise;
+  return { lines, subtotal, shipping, total: subtotal + shipping, count: lines.reduce((s, l) => s + l.quantity, 0) };
+}
+function renderCounts() {
+  $('#cartCount').textContent = cartTotals().count;
+  const wish = $('#wishCount'); wish.textContent = state.wishlist.length; wish.hidden = !state.wishlist.length;
+}
+
+function openLayer(el) { el.hidden = false; $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; }
+function closeLayers() {
+  ['#cartDrawer', '#productModal', '#authModal', '#checkoutModal'].forEach((s) => { $(s).hidden = true; });
+  $('#scrim').hidden = true; document.body.style.overflow = '';
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeLayers(); });
+$('#scrim').addEventListener('click', closeLayers);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLayers(); });
+
+function renderHero() {
+  const picks = state.products.filter((p) => p.featured).slice(0, 3);
+  const fallback = state.products.slice(0, 3);
+  const items = picks.length ? picks : fallback;
+  $('#heroArt').innerHTML = items.map((p) => `
+    <figure><img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
+    <figcaption>${esc(p.name)}<span>${money(p.price_paise)}</span></figcaption></figure>`).join('');
+}
+function renderCategories() {
+  const tiles = CATEGORIES.map((cat) => {
+    const items = state.products.filter((p) => p.category === cat);
+    const img = items[0]?.images[0]?.url || 'https://picsum.photos/seed/mwl-cat/800/600';
+    return `<button class="category-tile" data-category="${esc(cat)}">
+      <img src="${esc(img)}" alt="${esc(cat)}" loading="lazy">
+      <span class="cat-body"><span><strong>${esc(cat)}</strong><small>${items.length} piece${items.length === 1 ? '' : 's'}</small></span>
+      <span class="cat-arrow" aria-hidden="true">→</span></span></button>`;
+  }).join('');
+  $('#categoryGrid').innerHTML = tiles +
+    `<button class="category-tile all" data-category="All"><span><strong>View all pieces</strong><br><small>${state.products.length} handmade pieces</small></span></button>`;
+  $$('#categoryGrid [data-category]').forEach((btn) => btn.addEventListener('click', () => {
+    setCategory(btn.dataset.category);
+    document.querySelector('#shop').scrollIntoView({ behavior: 'smooth' });
+  }));
+  $('#categoryChips').innerHTML = ['All', ...CATEGORIES].map((cat) =>
+    `<button class="chip ${state.category === cat ? 'active' : ''}" data-chip="${esc(cat)}">${esc(cat)}</button>`).join('');
+  $$('#categoryChips [data-chip]').forEach((btn) => btn.addEventListener('click', () => setCategory(btn.dataset.chip)));
+}
+function setCategory(cat) { state.category = cat; state.wishlistOnly = false; renderCategories(); renderProducts(); }
+
+function visibleProducts() {
+  let items = [...state.products];
+  if (state.wishlistOnly) items = items.filter((p) => state.wishlist.includes(p.id));
+  if (state.category !== 'All') items = items.filter((p) => p.category === state.category);
+  if (state.query) {
+    const q = state.query.toLowerCase();
+    items = items.filter((p) => `${p.name} ${p.category} ${p.description}`.toLowerCase().includes(q));
+  }
+  if (state.sort === 'price-low') items.sort((a, b) => a.price_paise - b.price_paise);
+  if (state.sort === 'price-high') items.sort((a, b) => b.price_paise - a.price_paise);
+  if (state.sort === 'name') items.sort((a, b) => a.name.localeCompare(b.name));
+  return items;
+}
+function renderProducts() {
+  const items = visibleProducts();
+  $('#shopMeta').textContent = state.wishlistOnly
+    ? `${items.length} wishlist piece${items.length === 1 ? '' : 's'}`
+    : `${items.length} handmade piece${items.length === 1 ? '' : 's'}${state.category !== 'All' ? ' in ' + state.category : ''} · sample photos/prices until the real collection is added`;
+  $('#emptyState').hidden = items.length > 0;
+  $('#productGrid').innerHTML = items.map((p) => {
+    const discount = p.compare_at_paise && p.compare_at_paise > p.price_paise
+      ? Math.round((1 - p.price_paise / p.compare_at_paise) * 100) : 0;
+    return `<article class="product-card">
+      <div class="product-media-wrap" style="position:relative">
+        <button class="product-media" data-view="${p.id}" aria-label="View ${esc(p.name)}" style="width:100%">
+          <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.images[0]?.alt || p.name)}" loading="lazy">
+          ${discount ? `<span class="badge">${discount}% off</span>` : ''}
+          ${p.images.length > 1 ? `<span class="photo-count">${p.images.length} photos</span>` : ''}
+        </button>
+        <button class="wish ${state.wishlist.includes(p.id) ? 'active' : ''}" data-wish="${p.id}" aria-label="Toggle wishlist for ${esc(p.name)}">${heartSvg}</button>
+      </div>
+      <div class="product-body">
+        <span class="product-cat">${esc(p.category)}</span>
+        <span class="product-name">${esc(p.name)}</span>
+        <span class="price-row"><span class="price">${money(p.price_paise)}</span>
+        ${p.compare_at_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</span>
+        <span class="stock-note">${p.stock > 0 ? (p.stock <= 5 ? `Only ${p.stock} ready` : 'Made to order') : 'Sold out'}</span>
+        <button class="add-btn" data-add="${p.id}" ${p.stock <= 0 ? 'disabled' : ''}>${p.stock > 0 ? 'Add to bag' : 'Sold out'}</button>
+      </div></article>`;
+  }).join('');
+  $$('#productGrid [data-view]').forEach((b) => b.addEventListener('click', () => openProduct(Number(b.dataset.view))));
+  $$('#productGrid [data-add]').forEach((b) => b.addEventListener('click', () => addToCart(Number(b.dataset.add))));
+  $$('#productGrid [data-wish]').forEach((b) => b.addEventListener('click', () => toggleWishlist(Number(b.dataset.wish))));
+}
+function toggleWishlist(id) {
+  state.wishlist = state.wishlist.includes(id) ? state.wishlist.filter((x) => x !== id) : [...state.wishlist, id];
+  saveWishlist(); renderProducts();
+  toast(state.wishlist.includes(id) ? 'Saved to wishlist' : 'Removed from wishlist');
+}
+function addToCart(id, quantity = 1) {
+  const line = state.cart.find((l) => l.product_id === id);
+  if (line) line.quantity = Math.min(line.quantity + quantity, 20);
+  else state.cart.push({ product_id: id, quantity });
+  saveCart(); toast('Added to your bag'); openLayer($('#cartDrawer'));
+}
+function renderCart() {
+  renderCounts();
+  const { lines, subtotal, shipping, total } = cartTotals();
+  const threshold = state.config.free_shipping_threshold_paise;
+  $('#shipFill').style.width = `${Math.min(100, threshold ? (subtotal / threshold) * 100 : 100)}%`;
+  $('#shipText').textContent = subtotal >= threshold
+    ? 'You have free shipping.' : `Add ${money(threshold - subtotal)} more for free shipping.`;
+  $('#cartItems').innerHTML = lines.length ? lines.map(({ product: p, quantity }) => `
+    <div class="cart-item">
+      <img src="${esc(p.images[0]?.url || '')}" alt="${esc(p.name)}">
+      <div><strong>${esc(p.name)}</strong><br><span class="price">${money(p.price_paise * quantity)}</span>
+        <div class="qty"><button data-qty="${p.id}|-1" aria-label="Decrease quantity">−</button><span>${quantity}</span>
+        <button data-qty="${p.id}|1" aria-label="Increase quantity">+</button></div></div>
+      <button class="small-btn danger" data-remove="${p.id}">Remove</button>
+    </div>`).join('') : '<p class="empty">Your bag is empty. Add something soft.</p>';
+  $('#cartSummary').innerHTML = `
+    <div><span>Subtotal</span><span>${money(subtotal)}</span></div>
+    <div><span>Shipping</span><span>${shipping ? money(shipping) : 'Free'}</span></div>
+    <div class="total"><span>Total</span><span>${money(total)}</span></div>`;
+  $('#checkoutBtn').disabled = !lines.length;
+  $$('#cartItems [data-qty]').forEach((b) => b.addEventListener('click', () => {
+    const [id, delta] = b.dataset.qty.split('|').map(Number);
+    const line = state.cart.find((l) => l.product_id === id);
+    if (line) { line.quantity += delta; if (line.quantity < 1) state.cart = state.cart.filter((l) => l.product_id !== id); }
+    saveCart();
+  }));
+  $$('#cartItems [data-remove]').forEach((b) => b.addEventListener('click', () => {
+    state.cart = state.cart.filter((l) => l.product_id !== Number(b.dataset.remove)); saveCart();
+  }));
+}
+
+function openProduct(id) {
+  const p = productById(id);
+  if (!p) return;
+  let index = 0;
+  const draw = () => {
+    $('#productDetail').innerHTML = `<div class="detail">
+      <div><img class="gallery-main" src="${esc(p.images[index]?.url || '')}" alt="${esc(p.images[index]?.alt || p.name)}">
+        <div class="thumbs">${p.images.map((img, i) =>
+          `<button data-thumb="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1}"><img src="${esc(img.url)}" alt=""></button>`).join('')}</div></div>
+      <div><span class="product-cat">${esc(p.category)}</span><h2>${esc(p.name)}</h2>
+        <p class="price-row"><span class="price" style="font-size:1.4rem">${money(p.price_paise)}</span>
+        ${p.compare_at_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</p>
+        <p>${esc(p.description)}</p>
+        <p class="stock-note">${p.stock > 0 ? `${p.stock} available / made to order` : 'Sold out'}</p>
+        <label class="field">Quantity<input id="detailQty" type="text" inputmode="numeric" value="1"></label>
+        <p><button class="btn primary wide" id="detailAdd" ${p.stock <= 0 ? 'disabled' : ''}>Add to bag</button></p>
+        <button class="btn ghost wide" id="detailWish">${state.wishlist.includes(p.id) ? 'Saved in wishlist' : 'Save to wishlist'}</button>
+        <p class="fine">UPI &amp; card via Razorpay · Free shipping over ${money(state.config.free_shipping_threshold_paise)}</p>
+      </div></div>`;
+    $$('#productDetail [data-thumb]').forEach((b) => b.addEventListener('click', () => { index = Number(b.dataset.thumb); draw(); }));
+    $('#detailAdd').addEventListener('click', () => {
+      const qty = Math.max(1, Math.min(20, Math.floor(Number($('#detailQty').value)) || 1));
+      closeLayers(); addToCart(p.id, qty);
+    });
+    $('#detailWish').addEventListener('click', () => { toggleWishlist(p.id); draw(); });
+  };
+  draw(); openLayer($('#productModal'));
+}
+
+/* ---- Auth ---- */
+function renderAuth(mode = 'login') {
+  if (state.user) {
+    $('#authBody').innerHTML = `<h2>Hello, ${esc(state.user.name.split(' ')[0])}</h2>
+      <p class="fine">${esc(state.user.email)} · ${esc(state.user.role)}</p>
+      <div id="myOrders"><p>Loading your orders…</p></div>
+      ${state.user.role === 'owner' ? '<p><button class="btn primary wide" id="openAdmin">Open owner dashboard</button></p>' : ''}
+      <button class="btn ghost wide" id="signOut">Sign out</button>`;
+    $('#signOut').addEventListener('click', () => {
+      state.token = ''; state.user = null; localStorage.removeItem('mwl_token');
+      $('#admin').hidden = true; closeLayers(); toast('Signed out');
+    });
+    const adminBtn = $('#openAdmin');
+    if (adminBtn) adminBtn.addEventListener('click', () => { closeLayers(); showAdmin(); });
+    api('/api/orders/mine').then(({ orders }) => {
+      $('#myOrders').innerHTML = orders.length
+        ? orders.map(orderCard).join('') : '<p class="fine">No orders yet. Your handmade pieces will appear here.</p>';
+    }).catch((e) => { $('#myOrders').innerHTML = `<p class="form-error">${esc(e.message)}</p>`; });
+    return;
+  }
+  const isRegister = mode === 'register';
+  $('#authBody').innerHTML = `<h2>${isRegister ? 'Create your account' : 'Welcome back'}</h2>
+    <p class="fine">Track orders and check out faster.</p>
+    <form id="authForm" class="form-grid">
+      ${isRegister ? '<label class="field full">Name<input name="name" required autocomplete="name"></label>' : ''}
+      <label class="field full">Email<input name="email" type="email" required autocomplete="email"></label>
+      <label class="field full">Password<input name="password" type="password" required minlength="8" autocomplete="${isRegister ? 'new-password' : 'current-password'}"></label>
+      <div class="full" id="authError"></div>
+      <button class="btn primary wide full" type="submit">${isRegister ? 'Create account' : 'Sign in'}</button>
+    </form>
+    <p class="auth-switch">${isRegister ? 'Already have an account?' : 'New here?'}
+      <button id="authSwitch">${isRegister ? 'Sign in' : 'Create account'}</button></p>`;
+  $('#authSwitch').addEventListener('click', () => renderAuth(isRegister ? 'login' : 'register'));
+  $('#authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = new FormData(e.target);
+    const payload = Object.fromEntries(form.entries());
+    try {
+      const data = await api(`/api/auth/${isRegister ? 'register' : 'login'}`, { method: 'POST', body: JSON.stringify(payload) });
+      state.token = data.token; state.user = data.user; localStorage.setItem('mwl_token', data.token);
+      toast(isRegister ? 'Account created — welcome!' : 'Signed in');
+      renderAuth();
+    } catch (err) { $('#authError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
+  });
+}
+function orderCard(order) {
+  const paid = order.payment_status === 'paid';
+  return `<div class="order-card">
+    <strong>${esc(order.code)}</strong> <span class="status ${paid ? 'paid' : ''}">${esc(order.status.replaceAll('_', ' '))}</span>
+    <span class="status ${paid ? 'paid' : ''}">${paid ? 'paid' : esc(order.payment_status)}</span>
+    <p class="fine">${new Date(order.created_at + 'Z').toLocaleString('en-IN')} · ${money(order.total_paise)}</p>
+    <ul>${(order.items || []).map((i) => `<li>${esc(i.product_name)} × ${i.quantity} — ${money(i.unit_price_paise * i.quantity)}</li>`).join('')}</ul>
+  </div>`;
+}
+
+/* ---- Checkout (Razorpay only, no COD) ---- */
+function openCheckout() {
+  const { lines, subtotal, shipping, total } = cartTotals();
+  if (!lines.length) return;
+  closeLayers();
+  const u = state.user || {};
+  $('#checkoutBody').innerHTML = `<h2>Checkout</h2>
+    ${state.config.payments_configured
+      ? '<p class="pay-note">Pay securely with UPI or card via Razorpay. No cash on delivery.</p>'
+      : '<p class="pay-note">Online payments are being set up. You can review your order below — payment will open once Razorpay is connected. For now, DM us on Instagram to order.</p>'}
+    <form id="checkoutForm" class="form-grid">
+      <label class="field">Full name<input name="name" required value="${esc(u.name || '')}" autocomplete="name"></label>
+      <label class="field">Email<input name="email" type="email" required value="${esc(u.email || '')}" autocomplete="email"></label>
+      <label class="field">Phone<input name="phone" type="tel" required autocomplete="tel" placeholder="10-digit mobile"></label>
+      <label class="field">PIN code<input name="pincode" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="postal-code"></label>
+      <label class="field full">Address<input name="address_line" required autocomplete="street-address"></label>
+      <label class="field">City<input name="city" required autocomplete="address-level2"></label>
+      <label class="field">State<input name="state" required autocomplete="address-level1"></label>
+      <label class="field full">Notes (colour / size / gift message)<textarea name="notes"></textarea></label>
+      <div class="full cart-summary">
+        ${lines.map(({ product: p, quantity }) => `<div><span>${esc(p.name)} × ${quantity}</span><span>${money(p.price_paise * quantity)}</span></div>`).join('')}
+        <div><span>Subtotal</span><span>${money(subtotal)}</span></div>
+        <div><span>Shipping</span><span>${shipping ? money(shipping) : 'Free'}</span></div>
+        <div class="total"><span>Total</span><span>${money(total)}</span></div>
+      </div>
+      <div class="full" id="checkoutError"></div>
+      <button class="btn primary wide full" type="submit" ${state.config.payments_configured ? '' : 'disabled'}>
+        ${state.config.payments_configured ? `Pay ${money(total)} with Razorpay` : 'Payments being set up'}</button>
+    </form>`;
+  openLayer($('#checkoutModal'));
+  $('#checkoutForm').addEventListener('submit', submitCheckout);
+}
+async function submitCheckout(e) {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type="submit"]');
+  btn.disabled = true; btn.textContent = 'Starting secure payment…';
+  const customer = Object.fromEntries(new FormData(e.target).entries());
+  try {
+    const created = await api('/api/payments/razorpay/create-order', {
+      method: 'POST',
+      body: JSON.stringify({ customer, items: state.cart }),
+    });
+    if (typeof Razorpay === 'undefined') throw new Error('Razorpay checkout could not load. Check your connection and try again.');
+    const rzp = new Razorpay({
+      key: created.key_id,
+      amount: created.amount_paise,
+      currency: created.currency,
+      name: 'Made With Love Crochet',
+      description: `Order ${created.order_code}`,
+      order_id: created.razorpay_order_id,
+      prefill: { name: created.customer.name, email: created.customer.email, contact: created.customer.phone },
+      theme: { color: '#a44a5e' },
+      handler: async (response) => {
+        try {
+          const verified = await api('/api/payments/razorpay/verify', {
+            method: 'POST', body: JSON.stringify(response),
+          });
+          state.cart = []; saveCart();
+          $('#checkoutBody').innerHTML = `<h2>Thank you — order confirmed</h2>
+            <p class="form-ok">Payment verified. Your order code is <strong>${esc(verified.order.code)}</strong>.</p>
+            ${orderCard(verified.order)}
+            <p class="fine">Track it anytime with your order code and email.</p>
+            <button class="btn primary wide" data-close>Continue shopping</button>`;
+        } catch (err) {
+          $('#checkoutBody').innerHTML = `<h2>Payment received, verification pending</h2>
+            <p class="form-error">${esc(err.message)}</p>
+            <p>Your order code is <strong>${esc(created.order_code)}</strong>. Please DM us on Instagram with this code so we can confirm manually.</p>`;
+        }
+      },
+      modal: { ondismiss: () => { btn.disabled = false; btn.textContent = 'Pay with Razorpay'; toast('Payment cancelled — your bag is saved.'); } },
+    });
+    rzp.on('payment.failed', (response) => {
+      btn.disabled = false; btn.textContent = 'Try payment again';
+      $('#checkoutError').innerHTML = `<p class="form-error">Payment failed: ${esc(response.error?.description || 'please try again')}.</p>`;
+    });
+    rzp.open();
+  } catch (err) {
+    btn.disabled = false; btn.textContent = 'Pay with Razorpay';
+    $('#checkoutError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
+  }
+}
+
+/* ---- Admin ---- */
+async function showAdmin() {
+  if (!state.user) { renderAuth('login'); openLayer($('#authModal')); toast('Sign in as the owner first.'); return; }
+  if (state.user.role !== 'owner') { toast('Owner access only.'); return; }
+  $('#admin').hidden = false;
+  document.querySelector('#admin').scrollIntoView({ behavior: 'smooth' });
+  renderAdmin();
+}
+async function renderAdmin() {
+  $$('[data-admin-tab]').forEach((b) => b.classList.toggle('active', b.dataset.adminTab === state.adminTab));
+  const body = $('#adminBody');
+  body.innerHTML = '<div class="admin-panel"><p>Loading…</p></div>';
+  try {
+    if (state.adminTab === 'products') {
+      const { products } = await api('/api/admin/products');
+      body.innerHTML = `<div class="admin-panel">
+        <h3>Add / edit product</h3>
+        <form id="productForm" class="form-grid">
+          <input type="hidden" name="id">
+          <label class="field">Name<input name="name" required></label>
+          <label class="field">Category<select name="category">${CATEGORIES.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
+          <label class="field">Price (₹)<input name="price" type="text" inputmode="decimal" required></label>
+          <label class="field">Compare-at price (₹, optional)<input name="compare" type="text" inputmode="decimal"></label>
+          <label class="field">Stock<input name="stock" type="text" inputmode="numeric" value="10"></label>
+          <label class="field">Featured<select name="featured"><option value="">No</option><option value="1">Yes</option></select></label>
+          <label class="field full">Description<textarea name="description"></textarea></label>
+          <label class="field full">Image URLs (one per line, up to 8)<textarea name="images" required placeholder="https://…"></textarea></label>
+          <div class="full" id="productFormError"></div>
+          <button class="btn primary full" type="submit">Save product</button>
+        </form>
+        <h3>All products (${products.length})</h3>
+        <div style="overflow:auto"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th></th></tr></thead>
+        <tbody>${products.map((p) => `<tr><td><strong>${esc(p.name)}</strong><br><small>${p.images.length} photos${p.active ? '' : ' · hidden'}</small></td>
+          <td>${esc(p.category)}</td><td>${money(p.price_paise)}</td><td>${p.stock}</td>
+          <td><button class="small-btn" data-edit="${p.id}">Edit</button>
+          <button class="small-btn danger" data-delete="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table></div></div>`;
+      $('#productForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = Object.fromEntries(new FormData(e.target).entries());
+        const payload = {
+          name: f.name, category: f.category, description: f.description,
+          price_paise: Math.round(Number(f.price) * 100),
+          compare_at_paise: f.compare ? Math.round(Number(f.compare) * 100) : null,
+          stock: Math.floor(Number(f.stock) || 0), featured: !!f.featured, active: true,
+          images: f.images.split('\n').map((s) => s.trim()).filter(Boolean),
+        };
+        try {
+          await api(f.id ? `/api/admin/products/${f.id}` : '/api/admin/products',
+            { method: f.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+          toast('Product saved'); await loadProducts(); renderAdmin();
+        } catch (err) { $('#productFormError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
+      });
+      $$('#adminBody [data-edit]').forEach((b) => b.addEventListener('click', () => {
+        const p = products.find((x) => x.id === Number(b.dataset.edit));
+        const form = $('#productForm');
+        form.id.value = p.id; form.name.value = p.name; form.category.value = p.category;
+        form.price.value = p.price_paise / 100; form.compare.value = p.compare_at_paise ? p.compare_at_paise / 100 : '';
+        form.stock.value = p.stock; form.featured.value = p.featured ? '1' : '';
+        form.description.value = p.description; form.images.value = p.images.map((i) => i.url).join('\n');
+        form.scrollIntoView({ behavior: 'smooth' });
+      }));
+      $$('#adminBody [data-delete]').forEach((b) => b.addEventListener('click', async () => {
+        if (!confirm('Delete this product?')) return;
+        await api(`/api/admin/products/${b.dataset.delete}`, { method: 'DELETE' });
+        toast('Product deleted'); await loadProducts(); renderAdmin();
+      }));
+    } else if (state.adminTab === 'orders') {
+      const { orders } = await api('/api/admin/orders');
+      body.innerHTML = `<div class="admin-panel"><h3>Orders (${orders.length})</h3>
+        ${orders.length ? orders.map((o) => `<div class="order-card">
+          <strong>${esc(o.code)}</strong> · ${esc(o.customer_name)} · ${esc(o.email)} · ${esc(o.phone)}<br>
+          <span class="fine">${esc(o.address_line)}, ${esc(o.city)}, ${esc(o.state)} ${esc(o.pincode)}</span>
+          ${orderCard(o)}
+          <label class="field">Status<select data-order-status="${o.id}">
+            ${['pending_payment','confirmed','making','shipped','delivered','cancelled','payment_failed']
+              .map((s) => `<option ${o.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+          </select></label></div>`).join('') : '<p>No orders yet.</p>'}</div>`;
+      $$('#adminBody [data-order-status]').forEach((sel) => sel.addEventListener('change', async () => {
+        await api(`/api/admin/orders/${sel.dataset.orderStatus}`,
+          { method: 'PATCH', body: JSON.stringify({ status: sel.value }) });
+        toast('Order status updated');
+      }));
+    } else if (state.adminTab === 'customers') {
+      const { customers } = await api('/api/admin/customers');
+      body.innerHTML = `<div class="admin-panel"><h3>Customers (${customers.length})</h3>
+        <div style="overflow:auto"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
+        <tbody>${customers.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.email)}</td><td>${esc(c.role)}</td>
+        <td>${new Date(c.created_at + 'Z').toLocaleDateString('en-IN')}</td></tr>`).join('')}</tbody></table></div></div>`;
+    } else {
+      const data = await api('/api/admin/settings');
+      const s = data.settings;
+      body.innerHTML = `<div class="admin-panel"><h3>Settings</h3>
+        <p class="${data.razorpay_configured ? 'form-ok' : 'form-error'}">
+          Razorpay is ${data.razorpay_configured ? 'connected' : 'not fully connected yet'} (Key ID source: ${esc(data.razorpay_key_id_source)}).
+          The Key Secret and webhook secret live only in Cloudflare environment variables — never paste them here or in GitHub.</p>
+        <form id="settingsForm" class="form-grid">
+          <label class="field">Store name<input name="store_name" value="${esc(s.store_name || '')}"></label>
+          <label class="field">Instagram URL<input name="instagram_url" value="${esc(s.instagram_url || '')}"></label>
+          <label class="field full">Razorpay Key ID (public, rzp_test_… / rzp_live_…)<input name="razorpay_key_id" value="${esc(s.razorpay_key_id || '')}" placeholder="rzp_live_…"></label>
+          <label class="field">Free shipping over (₹)<input name="free_shipping" value="${Number(s.free_shipping_threshold_paise || 99900) / 100}"></label>
+          <label class="field">Shipping fee (₹)<input name="shipping_fee" value="${Number(s.shipping_fee_paise || 7900) / 100}"></label>
+          <div class="full" id="settingsError"></div>
+          <button class="btn primary full" type="submit">Save settings</button>
+        </form></div>`;
+      $('#settingsForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = Object.fromEntries(new FormData(e.target).entries());
+        try {
+          await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
+            store_name: f.store_name, instagram_url: f.instagram_url, razorpay_key_id: f.razorpay_key_id,
+            free_shipping_threshold_paise: String(Math.round(Number(f.free_shipping) * 100)),
+            shipping_fee_paise: String(Math.round(Number(f.shipping_fee) * 100)),
+          }) });
+          toast('Settings saved'); await loadConfig(); renderAdmin();
+        } catch (err) { $('#settingsError').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
+      });
+    }
+  } catch (e) {
+    body.innerHTML = `<div class="admin-panel"><p class="form-error">${esc(e.message)}</p></div>`;
+  }
+}
+
+/* ---- Wiring + boot ---- */
+$('#cartBtn').addEventListener('click', () => { renderCart(); openLayer($('#cartDrawer')); });
+$('#checkoutBtn').addEventListener('click', openCheckout);
+$('#accountBtn').addEventListener('click', () => { renderAuth(); openLayer($('#authModal')); });
+$('#wishlistBtn').addEventListener('click', () => {
+  state.wishlistOnly = !state.wishlistOnly; renderProducts();
+  document.querySelector('#shop').scrollIntoView({ behavior: 'smooth' });
+  toast(state.wishlistOnly ? 'Showing your wishlist' : 'Showing all pieces');
+});
+$('#ownerLink').addEventListener('click', showAdmin);
+$$('[data-admin-tab]').forEach((b) => b.addEventListener('click', () => { state.adminTab = b.dataset.adminTab; renderAdmin(); }));
+$('#searchInput').addEventListener('input', (e) => { state.query = e.target.value.trim(); renderProducts(); });
+$('#sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; renderProducts(); });
+$('#trackForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = Object.fromEntries(new FormData(e.target).entries());
+  $('#trackResult').innerHTML = '<p>Looking up your order…</p>';
+  try {
+    const { order } = await api('/api/orders/track', { method: 'POST', body: JSON.stringify(payload) });
+    $('#trackResult').innerHTML = orderCard(order);
+  } catch (err) { $('#trackResult').innerHTML = `<p class="form-error">${esc(err.message)}</p>`; }
+});
+
+async function loadConfig() {
+  try {
+    state.config = await api('/api/config');
+    $('#topFree').textContent = money(state.config.free_shipping_threshold_paise);
+  } catch { /* keep defaults; checkout will show setup state */ }
+}
+async function loadProducts() {
+  const { products } = await api('/api/products');
+  state.products = products;
+  renderHero(); renderCategories(); renderProducts(); renderCart();
+}
+(async function boot() {
+  await loadConfig();
+  try { await loadProducts(); }
+  catch (e) {
+    $('#shopMeta').textContent = 'The shop database is being connected. Please refresh in a minute.';
+    $('#productGrid').innerHTML = `<p class="form-error">${esc(e.message)}</p>`;
+  }
+  if (state.token) {
+    try { state.user = (await api('/api/auth/me')).user; }
+    catch { state.token = ''; localStorage.removeItem('mwl_token'); }
+  }
+  renderCart();
+})();

@@ -1,107 +1,138 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Made With Love Crochet — Handmade Crochet Shop</title>
-<meta name="description" content="Handmade crochet amigurumi, bags, bouquets, wearables, baby gifts and home decor. Made to order, shipped across India. Follow @made_withlove_crochet on Instagram.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css"></head>
+<meta name="description" content="Handmade crochet plushies, bags, forever bouquets, wearables, baby gifts and home decor. Follow @made_withlove_crochet on Instagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Nunito:wght@400;600;700;800&family=Pinyon+Script&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
+</head>
 <body>
-<div class="topbar">Handmade to order with love · Free shipping on orders over <b id="topFree">₹999</b></div>
-<header><nav class="nav">
-<button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false">☰</button>
-<a class="logo" href="#/">Made With <span>Love</span> Crochet<small>handmade • with love</small></a>
-<div class="navlinks" id="navLinks"><a href="#shop">Shop</a><a href="#track">Track order</a></div>
-<div class="nav-icons">
-<a class="iconbtn" href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener" title="Instagram @made_withlove_crochet">📸</a>
-<button class="iconbtn" id="wishBtn" title="Wishlist">♡ <span class="badge-dot" id="wishCount" style="display:none">0</span></button>
-<button class="iconbtn" id="accountBtn" title="My account">👤</button>
-<button class="iconbtn bag" id="cartBtn" title="Your bag">🧺 <span class="badge-dot" id="cartCount">0</span></button>
-</div>
-</nav></header>
-<script>document.getElementById('menuBtn').addEventListener('click',function(){var n=document.getElementById('navLinks');var open=n.classList.toggle('open');this.setAttribute('aria-expanded',open?'true':'false');});document.querySelectorAll('#navLinks a').forEach(function(a){a.addEventListener('click',function(){document.getElementById('navLinks').classList.remove('open');});});</script>
-
-<main id="shopView">
-<section class="hero dotgrid"><div class="wrap hero-grid">
-<div>
-<span class="eyebrow">✨ Handmade crochet, made to be loved</span>
-<h1>Soft things,<br>stitched with <em>love.</em></h1>
-<p class="lead">Plushies, bags, forever bouquets and cosy wearables — every piece crocheted by hand, one happy loop at a time.</p>
-<div class="hero-cta"><a class="btn" href="#shop">Shop the collection</a><a class="btn ghost" href="#shop" onclick="setCat('Flowers &amp; Bouquets')">Forever bouquets</a></div>
-<div class="trust"><div><span>🚚</span> Ships across India</div><div><span>🛡️</span> COD available</div><div><span>🌿</span> Natural yarns</div></div>
-</div>
-<div class="hero-art">
-<div class="hero-cards">
-<figure class="hero-card hc1"><img src="https://images.unsplash.com/photo-1584992236310-6edddc08acff?q=80&w=800&auto=format&fit=crop" alt="Amigurumi Bunny" onerror="this.src='https://picsum.photos/seed/crochet1/800/600'"><figcaption>Amigurumi Bunny · <span>₹799</span></figcaption></figure>
-<figure class="hero-card hc2"><img src="https://images.unsplash.com/photo-1597848212624-a19eb35e2651?q=80&w=800&auto=format&fit=crop" alt="Sunflower Bouquet" onerror="this.src='https://picsum.photos/seed/crochet6/800/600'"><figcaption>Sunflower Bouquet · <span>₹749</span></figcaption></figure>
-<figure class="hero-card hc3"><img src="https://images.unsplash.com/photo-1590874103328-eac38a683ce7?q=80&w=800&auto=format&fit=crop" alt="Chunky Tote Bag" onerror="this.src='https://picsum.photos/seed/crochet4/800/600'"><figcaption>Chunky Tote Bag · <span>₹1,199</span></figcaption></figure>
-</div>
-</div></div></section>
-
-<div class="marquee"><span>Handmade to order ♥&nbsp;&nbsp;Free shipping over ₹999 ♥&nbsp;&nbsp;Cash on Delivery available ♥&nbsp;&nbsp;Custom colours on request ♥&nbsp;&nbsp;Gift wrapping included ♥&nbsp;&nbsp;Made in small batches ♥&nbsp;&nbsp;Handmade to order ♥&nbsp;&nbsp;Free shipping over ₹999 ♥&nbsp;&nbsp;Cash on Delivery available ♥&nbsp;&nbsp;Custom colours on request ♥&nbsp;&nbsp;Gift wrapping included ♥&nbsp;&nbsp;Made in small batches ♥&nbsp;&nbsp;</span></div>
-
-<section id="categories"><div class="wrap">
-<div class="sec-head reveal"><div><h2>Shop by category</h2><p>Seven little worlds of yarn — pick a favourite, or mix and match a gift box.</p></div></div>
-<div class="chips" id="catChips"></div>
-<div class="sec-head" id="shop" style="margin-top:28px"><div><h2>The collection</h2></div><span id="resultCount" style="color:var(--dim);font-weight:700"></span></div>
-<div class="toolbar"><label class="search"><input id="searchInput" placeholder="Search plushies, bags, bouquets…"></label><select id="sortSelect"><option value="featured">Sort: Featured</option><option value="low">Price: Low to High</option><option value="high">Price: High to Low</option><option value="name">Name A–Z</option></select>
-<label style="margin:0"><input type="checkbox" id="wishOnly" style="width:auto"> Wishlist only</label></div>
-<div class="grid" id="productGrid"></div>
-</div></section>
-
-<section id="gram" style="background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div class="wrap">
-<div class="sec-head reveal"><div><h2>Shop the Gram 📸</h2><p>Fresh drops, behind-the-scenes and custom orders first appear on Instagram. Tap any tile to open <b>@made_withlove_crochet</b>.</p></div><a class="btn" href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener">Follow on Instagram →</a></div>
-<div class="gram" id="gramGrid"></div>
-<p style="color:var(--muted);font-size:14px;margin-top:14px">DM us on Instagram with a screenshot to order a piece you see there — mention code <b>INSTA10</b> for 10% off your first custom order.</p>
-</div></section>
-
-<section id="story"><div class="wrap"><div class="about reveal">
-<img src="https://images.unsplash.com/photo-1615486363813-1f5b1a5d1b1e?q=80&w=1200&auto=format&fit=crop" alt="Hands crocheting" onerror="this.src='https://picsum.photos/seed/crochetstory/1200/900'">
-<div><span class="eyebrow">Our story</span><h2>One hook, one ball of yarn, one happy customer at a time.</h2><p>Made With Love Crochet started as a hobby — a hook, some leftover yarn, and a bunny that turned out cuter than expected. Today every order is still crocheted by hand, checked stitch by stitch, and packed with a handwritten note.</p><p><b>Why handmade?</b> No machines, no mass production. Your piece takes hours, not minutes — and it lasts for years. Custom colours, sizes and names are always welcome.</p><a class="btn ghost" href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener">See the making-of on Instagram →</a></div>
-</div></div></section>
-
-<section><div class="wrap"><div class="sec-head"><div><h2>Loved, gifted &amp; re-ordered 💛</h2></div></div>
-<div class="reviews">
-<div class="review reveal">⭐⭐⭐⭐⭐<p>“The sunflower bouquet looked so real my mum tried to water it. Beautiful packing too!”</p><b>— Ananya, Hyderabad</b></div>
-<div class="review reveal">⭐⭐⭐⭐⭐<p>“Ordered the bunny for my daughter. She hasn't put it down in a week. Worth every rupee.”</p><b>— Priya, Bengaluru</b></div>
-<div class="review reveal">⭐⭐⭐⭐⭐<p>“Custom tote in my exact colours, delivered in 5 days. The quality is unreal for the price.”</p><b>— Kavya, Mumbai</b></div>
-</div></div></section>
-
-<section id="track"><div class="wrap"><div class="about reveal" style="background:#FDECE4">
-<div><h2>Track your order</h2><p>Enter the order code from your confirmation (like <b>MWL-123456</b>) and the email you ordered with.</p>
-<label>Order code</label><input id="trackCode" placeholder="MWL-______">
-<label>Email</label><input id="trackEmail" placeholder="you@example.com">
-<button class="btn" id="trackBtn" style="margin-top:14px">Track order</button><p id="trackResult" style="margin-top:12px"></p></div>
-<div><h3>How ordering works</h3><ol><li>Add pieces to your basket.</li><li>Check out with Cash on Delivery — no payment needed now.</li><li>We crochet / pack &amp; dispatch in 2–5 days.</li><li>UPI &amp; Razorpay online payment are coming soon.</li></ol></div>
-</div></div></section>
+<div class="topbar">Handmade to order with love · Free shipping on orders over <strong id="topFree">₹999</strong> · UPI &amp; card via Razorpay</div>
+<header class="site-header">
+  <nav class="nav" aria-label="Main">
+    <a class="logo" href="#top" aria-label="Made With Love Crochet home">
+      <span class="logo-heart" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20.5C7 16.5 3.5 13.2 3.5 9.6 3.5 6.9 5.6 5 8 5c1.7 0 3.2.9 4 2.2C12.8 5.9 14.3 5 16 5c2.4 0 4.5 1.9 4.5 4.6 0 3.6-3.5 6.9-8.5 10.9Z"/></svg></span>
+      <span>Made With <em>Love</em> Crochet<small>handmade · Hyderabad · India</small></span>
+    </a>
+    <div class="nav-links">
+      <a href="#shop">Shop</a><a href="#categories">Categories</a><a href="#track">Track order</a><a href="#story">Our story</a>
+    </div>
+    <div class="nav-actions">
+      <a class="icon-btn" href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener" aria-label="Instagram @made_withlove_crochet" title="@made_withlove_crochet">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="17.2" cy="6.8" r="0.9" fill="currentColor" stroke="none"/></svg>
+      </a>
+      <button class="icon-btn" id="wishlistBtn" aria-label="Wishlist" title="Wishlist">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20.5C7 16.5 3.5 13.2 3.5 9.6 3.5 6.9 5.6 5 8 5c1.7 0 3.2.9 4 2.2C12.8 5.9 14.3 5 16 5c2.4 0 4.5 1.9 4.5 4.6 0 3.6-3.5 6.9-8.5 10.9Z"/></svg>
+        <span class="count" id="wishCount" hidden>0</span>
+      </button>
+      <button class="icon-btn" id="accountBtn" aria-label="My account" title="My account">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 20c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8"/></svg>
+      </button>
+      <button class="icon-btn bag" id="cartBtn" aria-label="Your bag" title="Your bag">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5.5 8.5h13l-1.1 11a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8l-1.1-11Z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/></svg>
+        <span class="count" id="cartCount">0</span>
+      </button>
+    </div>
+  </nav>
+</header>
+<main id="top">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">Handmade crochet · bags · flowers · gifts</p>
+      <h1>Soft things, stitched with <em>Love</em></h1>
+      <p class="hero-sub">Plushies, bags, forever bouquets and cosy wearables — every piece crocheted by hand, one happy loop at a time. Custom orders welcome on Instagram.</p>
+      <div class="hero-cta">
+        <a class="btn primary" href="#shop">Shop the collection</a>
+        <a class="btn ghost" href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener">@made_withlove_crochet</a>
+      </div>
+      <ul class="trust-row"><li>UPI &amp; card via Razorpay</li><li>Free shipping over ₹999</li><li>Made to order</li></ul>
+    </div>
+    <div class="hero-art" id="heroArt" aria-hidden="true"></div>
+  </section>
+  <section class="section" id="categories">
+    <div class="section-head"><h2>Shop by category</h2><p>Tap a category to filter the collection.</p></div>
+    <div class="category-grid" id="categoryGrid"></div>
+  </section>
+  <section class="section" id="shop">
+    <div class="section-head"><h2>The collection</h2><p id="shopMeta">Loading handmade pieces…</p></div>
+    <div class="toolbar">
+      <label class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="searchInput" type="search" placeholder="Search bunny, tote, bouquet…" aria-label="Search products">
+      </label>
+      <div class="chips" id="categoryChips" aria-label="Categories"></div>
+      <select id="sortSelect" aria-label="Sort products">
+        <option value="featured">Featured</option><option value="price-low">Price: low to high</option>
+        <option value="price-high">Price: high to low</option><option value="name">Name A–Z</option>
+      </select>
+    </div>
+    <div class="product-grid" id="productGrid" aria-live="polite"></div>
+    <p class="empty" id="emptyState" hidden>No pieces match that search yet. Try another word or category.</p>
+  </section>
+  <section class="section story" id="story">
+    <div>
+      <h2>Made slowly, with <em>Love</em></h2>
+      <p>Every Made With Love Crochet piece starts as a ball of yarn and a quiet evening of loops. Bags, flowers, accessories and gifts are made to order in Hyderabad — so colours and sizes can be customised for the person you love.</p>
+      <a class="btn primary" href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener">DM for custom orders</a>
+    </div>
+    <div class="story-card"><span class="script">Thank You</span>
+      <p>For supporting handmade. Sample photos and prices are placeholders until the owner adds the real collection in the dashboard.</p></div>
+  </section>
+  <section class="section" id="track">
+    <div class="section-head"><h2>Track your order</h2><p>Enter the order code from your confirmation and the email used at checkout.</p></div>
+    <form class="track-form" id="trackForm">
+      <input name="code" placeholder="Order code, e.g. MWL-ABC123" required autocomplete="off">
+      <input name="email" type="email" placeholder="Email used at checkout" required autocomplete="email">
+      <button class="btn primary" type="submit">Track</button>
+    </form>
+    <div id="trackResult" aria-live="polite"></div>
+  </section>
+  <section class="section admin-section" id="admin" hidden>
+    <div class="section-head"><h2>Owner dashboard</h2><p>Products, orders, customers and payment settings. Owner sign-in required.</p></div>
+    <div class="admin-tabs">
+      <button data-admin-tab="products" class="active">Products</button>
+      <button data-admin-tab="orders">Orders</button>
+      <button data-admin-tab="customers">Customers</button>
+      <button data-admin-tab="settings">Settings</button>
+    </div>
+    <div id="adminBody"></div>
+  </section>
 </main>
-
-<!-- ADMIN -->
-<main id="adminView" style="display:none"><div class="wrap" style="padding:28px 20px 60px">
-<div class="admin-bar" style="border-radius:14px">🔐 Owner Dashboard — changes here update the shop instantly (saved in this browser)</div>
-<div id="adminGate"></div>
-<div id="adminBody" style="display:none">
-<div class="tabs"><button class="btn small" data-tab="products">Products</button><button class="btn ghost small" data-tab="orders">Orders</button><button class="btn ghost small" data-tab="customers">Customers</button><button class="btn ghost small" data-tab="settings">Store Settings</button><button class="btn ghost small" id="adminLogout">Lock dashboard</button><button class="btn ghost small" onclick="showShop()">← Back to shop</button></div>
-<div id="adminContent"></div></div>
-</div></main>
-
-<footer><div class="wrap"><div class="foot-grid">
-<div><div class="logo">Made With <span>Love</span> Crochet</div><p>Handmade crochet, made slowly and packed with love. Custom orders welcome — DM us anytime.</p><p>📸 Instagram: <a href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener">@made_withlove_crochet</a></p></div>
-<div><b>Shop</b><br><a href="#shop">All products</a><br><a href="#gram">Shop the Gram</a><br><a href="#track">Track order</a></div>
-<div><b>Help</b><br><a href="#story">Our story</a><br><a href="#track">Shipping &amp; COD</a><br><a href="#" onclick="openAuth();return false">My account</a></div>
-<div><b>Owner</b><br><a href="#/admin">Owner Dashboard</a><br><small style="color:var(--dim)">Set your passcode on first open. Keep it private.</small></div>
-</div><p style="border-top:1px solid var(--border);padding-top:14px;margin-top:22px;font-size:13px">Every piece is handmade, so tiny variations make yours one of a kind. ♥ • Payments: COD live now — UPI &amp; Razorpay coming soon.</p></div></footer>
-
-<!-- CART DRAWER -->
-<div class="drawer" id="cartDrawer"><div class="scrim" onclick="closeCart()"></div><div class="panel">
-<h2>Your basket 🧺 <button class="close" onclick="closeCart()">✕</button></h2>
-<div id="shipBar"></div><div id="cartItems"></div><div id="cartTotals"></div>
-<button class="btn block" id="checkoutBtn" onclick="openCheckout()">Checkout →</button>
-<button class="btn ghost block" style="margin-top:8px" onclick="closeCart()">Continue shopping</button>
-</div></div>
-
-<!-- MODALS -->
-<div class="modal" id="quickModal"><div class="modal-card"><button class="close" onclick="closeModal('quickModal')">✕</button><div id="quickBody"></div></div></div>
-<div class="modal" id="authModal"><div class="modal-card narrow"><button class="close" onclick="closeModal('authModal')">✕</button><div id="authBody"></div></div></div>
-<div class="modal" id="checkoutModal"><div class="modal-card"><button class="close" onclick="closeModal('checkoutModal')">✕</button><div id="checkoutBody"></div></div></div>
-<div id="toastRoot"></div>
-<script src="app.js"></script>
-</body></html>
+<footer>
+  <div><strong>Made With <em>Love</em> Crochet</strong>
+    <p>Handmade crochet with love — bags, flowers, accessories and gifts. Custom orders available.</p></div>
+  <div class="footer-links">
+    <a href="#shop">Shop</a><a href="#track">Track order</a>
+    <a href="https://www.instagram.com/made_withlove_crochet/" target="_blank" rel="noopener">Instagram</a>
+    <button id="ownerLink" type="button">Owner dashboard</button>
+  </div>
+  <p class="fine">Payments are processed securely by Razorpay (UPI &amp; card). No cash on delivery.</p>
+</footer>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="cartDrawer" aria-label="Shopping bag" hidden>
+  <div class="drawer-head"><h2>Your bag</h2><button class="icon-btn" data-close aria-label="Close bag">×</button></div>
+  <div class="ship-bar"><div id="shipFill"></div></div>
+  <p class="ship-text" id="shipText"></p>
+  <div id="cartItems"></div>
+  <div class="cart-summary" id="cartSummary"></div>
+  <button class="btn primary wide" id="checkoutBtn">Checkout — UPI / card</button>
+  <p class="fine center">Secure payment by Razorpay. No COD.</p>
+</aside>
+<div class="modal" id="productModal" hidden role="dialog" aria-modal="true" aria-label="Product details">
+  <div class="modal-card wide-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="productDetail"></div></div>
+</div>
+<div class="modal" id="authModal" hidden role="dialog" aria-modal="true" aria-label="Account">
+  <div class="modal-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="authBody"></div></div>
+</div>
+<div class="modal" id="checkoutModal" hidden role="dialog" aria-modal="true" aria-label="Checkout">
+  <div class="modal-card wide-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="checkoutBody"></div></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="app.js" defer></script>
+</body>
+</html>

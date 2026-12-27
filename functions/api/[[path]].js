@@ -1,0 +1,506 @@
+// Made With Love Crochet — Cloudflare Pages Functions API (D1 + Razorpay)
+// Secrets come only from environment variables. Never commit real secrets.
+const enc = new TextEncoder();
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+const err = (message, status = 400, code) => json({ error: message, ...(code ? { code } : {}) }, status);
+
+function b64url(bytes) {
+  let s = '';
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (const b of arr) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(str) {
+  const s = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (str.length % 4)) % 4);
+  const bin = atob(s);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+function timingSafeEqual(a, b) {
+  const x = enc.encode(String(a)); const y = enc.encode(String(b));
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+async function hmacHex(secret, message) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100000 }, key, 256);
+  return `pbkdf2$100000$${b64url(salt)}$${b64url(new Uint8Array(bits))}`;
+}
+async function verifyPassword(password, stored) {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const salt = b64urlDecode(parts[2]);
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: Number(parts[1]) || 100000 }, key, 256);
+  return timingSafeEqual(b64url(new Uint8Array(bits)), parts[3]);
+}
+async function signJwt(env, user) {
+  if (!env.AUTH_SECRET) throw new Error('AUTH_SECRET is not configured');
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+  const payload = b64url(enc.encode(JSON.stringify({
+    sub: user.id, email: user.email, name: user.name, role: user.role, iat: now, exp: now + 60 * 60 * 24 * 30,
+  })));
+  const key = await crypto.subtle.importKey('raw', enc.encode(env.AUTH_SECRET),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(`${header}.${payload}`));
+  return `${header}.${payload}.${b64url(new Uint8Array(sig))}`;
+}
+async function authUser(request, env) {
+  const header = request.headers.get('authorization') || '';
+  if (!header.startsWith('Bearer ') || !env.AUTH_SECRET) return null;
+  const [h, p, s] = header.slice(7).split('.');
+  if (!h || !p || !s) return null;
+  const key = await crypto.subtle.importKey('raw', enc.encode(env.AUTH_SECRET),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  let ok = false;
+  try { ok = await crypto.subtle.verify('HMAC', key, b64urlDecode(s), enc.encode(`${h}.${p}`)); } catch { return null; }
+  if (!ok) return null;
+  let payload;
+  try { payload = JSON.parse(new TextDecoder().decode(b64urlDecode(p))); } catch { return null; }
+  if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
+  const user = await env.DB.prepare('SELECT id, name, email, role, created_at FROM users WHERE id = ?')
+    .bind(payload.sub).first();
+  return user || null;
+}
+const isOwner = (user, env) => !!user &&
+  (user.role === 'owner' || (!!env.ADMIN_EMAIL && user.email.toLowerCase() === String(env.ADMIN_EMAIL).toLowerCase()));
+const publicUser = (u, env) => ({ id: u.id, name: u.name, email: u.email, role: isOwner(u, env) ? 'owner' : u.role, created_at: u.created_at });
+
+async function readJson(request) {
+  const text = await request.text();
+  if (text.length > 100000) throw new Error('Request too large');
+  if (!text) return {};
+  return JSON.parse(text);
+}
+const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
+async function getSettings(env) {
+  const rows = await env.DB.prepare('SELECT key, value FROM settings').all();
+  const out = {};
+  for (const r of rows.results || []) out[r.key] = r.value;
+  return out;
+}
+async function razorpayConfig(env) {
+  const settings = await getSettings(env);
+  const keyId = env.RAZORPAY_KEY_ID || settings.razorpay_key_id || '';
+  return { keyId, keySecret: env.RAZORPAY_KEY_SECRET || '', webhookSecret: env.RAZORPAY_WEBHOOK_SECRET || '', settings };
+}
+
+function shapeProduct(row, images) {
+  return {
+    id: row.id, slug: row.slug, name: row.name, category: row.category,
+    description: row.description, price_paise: row.price_paise,
+    compare_at_paise: row.compare_at_paise, stock: row.stock,
+    active: !!row.active, featured: !!row.featured,
+    images: images.filter((i) => i.product_id === row.id)
+      .map((i) => ({ id: i.id, url: i.url, alt: i.alt, sort_order: i.sort_order })),
+  };
+}
+async function listProducts(env, { admin = false, category = '', q = '' } = {}) {
+  let sql = 'SELECT * FROM products WHERE 1=1';
+  const binds = [];
+  if (!admin) sql += ' AND active = 1';
+  if (category) { sql += ' AND category = ?'; binds.push(category); }
+  if (q) { sql += ' AND (name LIKE ? OR category LIKE ? OR description LIKE ?)'; binds.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+  sql += ' ORDER BY featured DESC, id ASC LIMIT 200';
+  const products = (await env.DB.prepare(sql).bind(...binds).all()).results || [];
+  const images = (await env.DB.prepare('SELECT * FROM product_images ORDER BY product_id, sort_order, id').all()).results || [];
+  return products.map((p) => shapeProduct(p, images));
+}
+async function orderWithItems(env, order) {
+  if (!order) return null;
+  const items = (await env.DB.prepare(
+    'SELECT product_id, product_name, unit_price_paise, quantity FROM order_items WHERE order_id = ? ORDER BY id')
+    .bind(order.id).all()).results || [];
+  return { ...order, items };
+}
+async function markPaid(env, order, paymentId) {
+  if (order.payment_status === 'paid') return order;
+  const res = await env.DB.prepare(
+    `UPDATE orders SET payment_status='paid', status='confirmed', razorpay_payment_id=?,
+     updated_at=datetime('now') WHERE id=? AND payment_status != 'paid'`)
+    .bind(paymentId || order.razorpay_payment_id || null, order.id).run();
+  if (res.meta && res.meta.changes > 0) {
+    const items = (await env.DB.prepare('SELECT product_id, quantity FROM order_items WHERE order_id = ?')
+      .bind(order.id).all()).results || [];
+    for (const item of items) {
+      if (item.product_id) {
+        await env.DB.prepare('UPDATE products SET stock = MAX(stock - ?, 0), updated_at=datetime(\'now\') WHERE id = ?')
+          .bind(item.quantity, item.product_id).run();
+      }
+    }
+  }
+  return env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(order.id).first();
+}
+
+export async function onRequest(context) {
+  const { request, env, params } = context;
+  const url = new URL(request.url);
+  const parts = (Array.isArray(params.path) ? params.path : [params.path]).filter(Boolean);
+  const route = parts.join('/');
+  const method = request.method.toUpperCase();
+
+  if (method === 'OPTIONS') return new Response(null, { status: 204 });
+  if (!env.DB) return err('Database binding DB is not configured yet.', 503, 'db_not_configured');
+
+  try {
+    // ---- Public ----
+    if (method === 'GET' && route === 'health') return json({ ok: true, store: 'Made With Love Crochet' });
+
+    if (method === 'GET' && route === 'config') {
+      const cfg = await razorpayConfig(env);
+      return json({
+        store_name: cfg.settings.store_name || 'Made With Love Crochet',
+        instagram_url: cfg.settings.instagram_url || 'https://www.instagram.com/made_withlove_crochet/',
+        payments_configured: !!(cfg.keyId && cfg.keySecret),
+        razorpay_key_id: cfg.keyId || '',
+        free_shipping_threshold_paise: Number(cfg.settings.free_shipping_threshold_paise || 99900),
+        shipping_fee_paise: Number(cfg.settings.shipping_fee_paise || 7900),
+      });
+    }
+
+    if (method === 'GET' && route === 'products') {
+      const products = await listProducts(env, {
+        category: clean(url.searchParams.get('category'), 80),
+        q: clean(url.searchParams.get('q'), 80),
+      });
+      return json({ products });
+    }
+
+    if (method === 'GET' && parts[0] === 'products' && parts[1]) {
+      const key = decodeURIComponent(parts[1]);
+      const row = /^\d+$/.test(key)
+        ? await env.DB.prepare('SELECT * FROM products WHERE id = ? AND active = 1').bind(Number(key)).first()
+        : await env.DB.prepare('SELECT * FROM products WHERE slug = ? AND active = 1').bind(key).first();
+      if (!row) return err('Product not found.', 404);
+      const images = (await env.DB.prepare(
+        'SELECT * FROM product_images WHERE product_id = ? ORDER BY sort_order, id').bind(row.id).all()).results || [];
+      return json({ product: shapeProduct(row, images) });
+    }
+
+    if (method === 'POST' && route === 'orders/track') {
+      const body = await readJson(request);
+      const code = clean(body.code, 40).toUpperCase();
+      const email = clean(body.email, 160).toLowerCase();
+      if (!code || !validEmail(email)) return err('Enter your order code and the email used at checkout.');
+      const order = await env.DB.prepare('SELECT * FROM orders WHERE code = ? AND email = ?').bind(code, email).first();
+      if (!order) return err('No order found for that code and email.', 404);
+      return json({ order: await orderWithItems(env, order) });
+    }
+
+    // ---- Auth ----
+    if (method === 'POST' && route === 'auth/register') {
+      const body = await readJson(request);
+      const name = clean(body.name, 80);
+      const email = clean(body.email, 160).toLowerCase();
+      const password = String(body.password || '');
+      if (name.length < 2) return err('Please enter your name.');
+      if (!validEmail(email)) return err('Please enter a valid email.');
+      if (password.length < 8) return err('Password must be at least 8 characters.');
+      const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
+      if (existing) return err('An account with this email already exists. Please sign in.', 409);
+      const role = env.ADMIN_EMAIL && email === String(env.ADMIN_EMAIL).toLowerCase() ? 'owner' : 'customer';
+      const passwordHash = await hashPassword(password);
+      const res = await env.DB.prepare(
+        'INSERT INTO users(name, email, password_hash, role) VALUES (?, ?, ?, ?)')
+        .bind(name, email, passwordHash, role).run();
+      const user = await env.DB.prepare('SELECT id, name, email, role, created_at FROM users WHERE id = ?')
+        .bind(res.meta.last_row_id).first();
+      return json({ token: await signJwt(env, user), user: publicUser(user, env) }, 201);
+    }
+
+    if (method === 'POST' && route === 'auth/login') {
+      const body = await readJson(request);
+      const email = clean(body.email, 160).toLowerCase();
+      const password = String(body.password || '');
+      const user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
+      if (!user || !(await verifyPassword(password, user.password_hash))) {
+        return err('Email or password is incorrect.', 401);
+      }
+      return json({ token: await signJwt(env, user), user: publicUser(user, env) });
+    }
+
+    if (method === 'GET' && route === 'auth/me') {
+      const user = await authUser(request, env);
+      if (!user) return err('Please sign in.', 401);
+      return json({ user: publicUser(user, env) });
+    }
+
+    if (method === 'GET' && route === 'orders/mine') {
+      const user = await authUser(request, env);
+      if (!user) return err('Please sign in.', 401);
+      const orders = (await env.DB.prepare(
+        'SELECT * FROM orders WHERE user_id = ? OR email = ? ORDER BY created_at DESC, id DESC LIMIT 100')
+        .bind(user.id, user.email).all()).results || [];
+      const out = [];
+      for (const o of orders) out.push(await orderWithItems(env, o));
+      return json({ orders: out });
+    }
+
+    // ---- Razorpay payments (no COD) ----
+    if (method === 'POST' && route === 'payments/razorpay/create-order') {
+      const cfg = await razorpayConfig(env);
+      if (!cfg.keyId || !cfg.keySecret) {
+        return err('Online payments are being set up. Please check back shortly or DM us on Instagram.',
+          503, 'payments_not_configured');
+      }
+      const body = await readJson(request);
+      const customer = body.customer || {};
+      const name = clean(customer.name, 80);
+      const email = clean(customer.email, 160).toLowerCase();
+      const phone = clean(customer.phone, 20).replace(/[^\d+]/g, '');
+      const addressLine = clean(customer.address_line, 240);
+      const city = clean(customer.city, 80);
+      const state = clean(customer.state, 80);
+      const pincode = clean(customer.pincode, 12);
+      const notes = clean(customer.notes, 300);
+      if (name.length < 2 || !validEmail(email) || phone.replace(/\D/g, '').length < 10 ||
+          !addressLine || !city || !state || !/^\d{6}$/.test(pincode)) {
+        return err('Please complete name, valid email, 10-digit phone, address, city, state and 6-digit PIN code.');
+      }
+      const cart = Array.isArray(body.items) ? body.items.slice(0, 50) : [];
+      if (!cart.length) return err('Your bag is empty.');
+
+      const lines = [];
+      let subtotal = 0;
+      for (const item of cart) {
+        const productId = Number(item.product_id);
+        const quantity = Math.floor(Number(item.quantity));
+        if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+          return err('One item in your bag is invalid.');
+        }
+        const product = await env.DB.prepare('SELECT * FROM products WHERE id = ? AND active = 1').bind(productId).first();
+        if (!product) return err('One product in your bag is no longer available.', 409);
+        if (product.stock < quantity) return err(`Only ${product.stock} left of ${product.name}.`, 409);
+        subtotal += product.price_paise * quantity;
+        lines.push({ product, quantity });
+      }
+      const freeThreshold = Number(cfg.settings.free_shipping_threshold_paise || 99900);
+      const shipping = subtotal >= freeThreshold ? 0 : Number(cfg.settings.shipping_fee_paise || 7900);
+      const total = subtotal + shipping;
+      const user = await authUser(request, env);
+      const code = 'MWL-' + [...crypto.getRandomValues(new Uint8Array(6))]
+        .map((b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
+
+      const inserted = await env.DB.prepare(
+        `INSERT INTO orders(code, user_id, customer_name, email, phone, address_line, city, state, pincode, notes,
+          subtotal_paise, shipping_paise, total_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(code, user ? user.id : null, name, email, phone, addressLine, city, state, pincode, notes,
+          subtotal, shipping, total).run();
+      const orderId = inserted.meta.last_row_id;
+      for (const line of lines) {
+        await env.DB.prepare(
+          'INSERT INTO order_items(order_id, product_id, product_name, unit_price_paise, quantity) VALUES (?, ?, ?, ?, ?)')
+          .bind(orderId, line.product.id, line.product.name, line.product.price_paise, line.quantity).run();
+      }
+
+      const razorpayRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: 'Basic ' + btoa(`${cfg.keyId}:${cfg.keySecret}`),
+        },
+        body: JSON.stringify({ amount: total, currency: 'INR', receipt: code, notes: { order_code: code } }),
+      });
+      const razorpayOrder = await razorpayRes.json().catch(() => ({}));
+      if (!razorpayRes.ok || !razorpayOrder.id) {
+        await env.DB.prepare(
+          "UPDATE orders SET status='payment_failed', payment_status='failed', updated_at=datetime('now') WHERE id=?")
+          .bind(orderId).run();
+        return err('Could not start Razorpay checkout. Please try again.', 502, 'razorpay_error');
+      }
+      await env.DB.prepare('UPDATE orders SET razorpay_order_id = ? WHERE id = ?')
+        .bind(razorpayOrder.id, orderId).run();
+      return json({
+        key_id: cfg.keyId, razorpay_order_id: razorpayOrder.id, amount_paise: total,
+        currency: 'INR', order_code: code,
+        customer: { name, email, phone },
+      }, 201);
+    }
+
+    if (method === 'POST' && route === 'payments/razorpay/verify') {
+      const cfg = await razorpayConfig(env);
+      if (!cfg.keySecret) return err('Online payments are being set up.', 503, 'payments_not_configured');
+      const body = await readJson(request);
+      const razorpayOrderId = clean(body.razorpay_order_id, 80);
+      const paymentId = clean(body.razorpay_payment_id, 80);
+      const signature = clean(body.razorpay_signature, 200);
+      if (!razorpayOrderId || !paymentId || !signature) return err('Missing payment details.');
+      const order = await env.DB.prepare('SELECT * FROM orders WHERE razorpay_order_id = ?')
+        .bind(razorpayOrderId).first();
+      if (!order) return err('Order not found.', 404);
+      const expected = await hmacHex(cfg.keySecret, `${razorpayOrderId}|${paymentId}`);
+      if (!timingSafeEqual(expected, signature)) {
+        return err('Payment verification failed. If money was deducted, contact us with your order code.', 400);
+      }
+      const paid = await markPaid(env, order, paymentId);
+      return json({ order: await orderWithItems(env, paid) });
+    }
+
+    if (method === 'POST' && route === 'payments/razorpay/webhook') {
+      const cfg = await razorpayConfig(env);
+      if (!cfg.webhookSecret) return err('Webhook not configured.', 503);
+      const raw = await request.text();
+      const signature = request.headers.get('x-razorpay-signature') || '';
+      const expected = await hmacHex(cfg.webhookSecret, raw);
+      if (!timingSafeEqual(expected, signature)) return err('Invalid webhook signature.', 400);
+      let event;
+      try { event = JSON.parse(raw); } catch { return err('Invalid webhook payload.'); }
+      const entity = event?.payload?.payment?.entity || event?.payload?.order?.entity || {};
+      const razorpayOrderId = entity.order_id || entity.id;
+      if (razorpayOrderId) {
+        const order = await env.DB.prepare('SELECT * FROM orders WHERE razorpay_order_id = ?')
+          .bind(razorpayOrderId).first();
+        if (order) {
+          if (['payment.captured', 'order.paid'].includes(event.event)) {
+            await markPaid(env, order, entity.id && String(entity.id).startsWith('pay_') ? entity.id : order.razorpay_payment_id);
+          } else if (event.event === 'payment.failed' && order.payment_status !== 'paid') {
+            await env.DB.prepare(
+              "UPDATE orders SET status='payment_failed', payment_status='failed', updated_at=datetime('now') WHERE id=?")
+              .bind(order.id).run();
+          }
+        }
+      }
+      return json({ ok: true });
+    }
+
+    // ---- Admin ----
+    if (parts[0] === 'admin') {
+      const user = await authUser(request, env);
+      if (!user) return err('Please sign in.', 401);
+      if (!isOwner(user, env)) return err('Owner access only.', 403);
+
+      if (method === 'GET' && route === 'admin/products') {
+        return json({ products: await listProducts(env, { admin: true }) });
+      }
+
+      if ((method === 'POST' && route === 'admin/products') ||
+          (method === 'PUT' && parts[1] === 'products' && parts[2])) {
+        const body = await readJson(request);
+        const name = clean(body.name, 120);
+        const category = clean(body.category, 80);
+        const description = clean(body.description, 1200);
+        const price = Math.round(Number(body.price_paise));
+        const compare = body.compare_at_paise == null || body.compare_at_paise === ''
+          ? null : Math.round(Number(body.compare_at_paise));
+        const stock = Math.floor(Number(body.stock || 0));
+        const images = (Array.isArray(body.images) ? body.images : [])
+          .map((i) => clean(typeof i === 'string' ? i : i.url, 600))
+          .filter((u) => /^https:\/\//.test(u)).slice(0, 8);
+        if (!name || !category || !Number.isFinite(price) || price < 0 ||
+            !Number.isFinite(stock) || stock < 0 || !images.length) {
+          return err('Name, category, valid price, stock and at least one https image URL are required.');
+        }
+        const slug = clean(body.slug, 120).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') ||
+          name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        let productId;
+        if (method === 'POST') {
+          const res = await env.DB.prepare(
+            `INSERT INTO products(slug, name, category, description, price_paise, compare_at_paise, stock, active, featured)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .bind(slug, name, category, description, price, compare, stock,
+              body.active === false ? 0 : 1, body.featured ? 1 : 0).run();
+          productId = res.meta.last_row_id;
+        } else {
+          productId = Number(parts[2]);
+          const existing = await env.DB.prepare('SELECT id FROM products WHERE id = ?').bind(productId).first();
+          if (!existing) return err('Product not found.', 404);
+          await env.DB.prepare(
+            `UPDATE products SET slug=?, name=?, category=?, description=?, price_paise=?, compare_at_paise=?,
+             stock=?, active=?, featured=?, updated_at=datetime('now') WHERE id=?`)
+            .bind(slug, name, category, description, price, compare, stock,
+              body.active === false ? 0 : 1, body.featured ? 1 : 0, productId).run();
+          await env.DB.prepare('DELETE FROM product_images WHERE product_id = ?').bind(productId).run();
+        }
+        for (let i = 0; i < images.length; i++) {
+          await env.DB.prepare(
+            'INSERT INTO product_images(product_id, url, alt, sort_order) VALUES (?, ?, ?, ?)')
+            .bind(productId, images[i], name, i).run();
+        }
+        const all = await listProducts(env, { admin: true });
+        return json({ product: all.find((p) => p.id === productId) }, method === 'POST' ? 201 : 200);
+      }
+
+      if (method === 'DELETE' && parts[1] === 'products' && parts[2]) {
+        await env.DB.prepare('DELETE FROM products WHERE id = ?').bind(Number(parts[2])).run();
+        return json({ ok: true });
+      }
+
+      if (method === 'GET' && route === 'admin/orders') {
+        const orders = (await env.DB.prepare('SELECT * FROM orders ORDER BY created_at DESC, id DESC LIMIT 200').all()).results || [];
+        const out = [];
+        for (const o of orders) out.push(await orderWithItems(env, o));
+        return json({ orders: out });
+      }
+
+      if (method === 'PATCH' && parts[1] === 'orders' && parts[2]) {
+        const body = await readJson(request);
+        const status = clean(body.status, 40);
+        if (!['pending_payment', 'confirmed', 'making', 'shipped', 'delivered', 'cancelled', 'payment_failed'].includes(status)) {
+          return err('Invalid order status.');
+        }
+        await env.DB.prepare("UPDATE orders SET status = ?, updated_at=datetime('now') WHERE id = ?")
+          .bind(status, Number(parts[2])).run();
+        const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(Number(parts[2])).first();
+        if (!order) return err('Order not found.', 404);
+        return json({ order: await orderWithItems(env, order) });
+      }
+
+      if (method === 'GET' && route === 'admin/customers') {
+        const customers = (await env.DB.prepare(
+          'SELECT id, name, email, role, created_at FROM users ORDER BY created_at DESC LIMIT 200').all()).results || [];
+        return json({ customers });
+      }
+
+      if (method === 'GET' && route === 'admin/settings') {
+        const cfg = await razorpayConfig(env);
+        return json({
+          settings: cfg.settings,
+          razorpay_configured: !!(cfg.keyId && cfg.keySecret),
+          razorpay_key_id_source: env.RAZORPAY_KEY_ID ? 'environment' : (cfg.settings.razorpay_key_id ? 'settings' : 'not set'),
+        });
+      }
+
+      if (method === 'PUT' && route === 'admin/settings') {
+        const body = await readJson(request);
+        const allowed = ['store_name', 'instagram_url', 'razorpay_key_id',
+          'free_shipping_threshold_paise', 'shipping_fee_paise'];
+        for (const key of allowed) {
+          if (key in body) {
+            const value = clean(body[key], 300);
+            if (key === 'razorpay_key_id' && value && !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(value)) {
+              return err('Razorpay Key ID should look like rzp_test_… or rzp_live_… (Key ID only, never the secret).');
+            }
+            await env.DB.prepare(
+              `INSERT INTO settings(key, value, updated_at) VALUES (?, ?, datetime('now'))
+               ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')`)
+              .bind(key, value).run();
+          }
+        }
+        return json({ settings: await getSettings(env) });
+      }
+    }
+
+    return err('Not found.', 404);
+  } catch (e) {
+    if (e instanceof SyntaxError) return err('Invalid JSON body.');
+    return err('Something went wrong. Please try again.', 500);
+  }
+}

@@ -1,57 +1,78 @@
-# Made With Love Crochet 🧶
+# Made With Love Crochet
 
-Handmade crochet store — static site for GitHub Pages. No backend, no build step. All shop data lives in the visitor's browser (`localStorage`).
+Professional handmade crochet store. **Free hosting:** Cloudflare Pages (frontend + Pages Functions API) + Cloudflare D1 (shared database). Code lives in GitHub: `sunil5092/made-with-love-crochet`. Instagram: [@made_withlove_crochet](https://www.instagram.com/made_withlove_crochet/).
 
-**Live site (after Pages is enabled):** https://sunil5092.github.io/made-with-love-crochet/
-**Instagram:** [@made_withlove_crochet](https://www.instagram.com/made_withlove_crochet/)
+Payments: **Razorpay only (UPI + card). No COD.** Sample products/photos/prices are placeholders — replace them in the Owner Dashboard.
 
-## What's inside
+## Architecture
 
-- Animated hero, marquee, scroll reveals, hover-lift product cards
-- Theme matched to the Muse store: pale-pink background #fff4f6, rose accent #9d2c4a / #c94f6d, plum text #3b2430, sage #5f7f5a, butter #f2c14e, DM Serif Display headings + Nunito body. Header has no search box (search lives in The Collection toolbar) — Shop / Track order / Instagram / wishlist / account / bag only, one row on desktop, hamburger menu below 1080px.
-- 15 sample products across 7 categories: Amigurumi & Plushies, Bags & Totes, Flowers & Bouquets, Wearables, Baby & Kids, Home Decor, Accessories — free Unsplash images, ₹ prices
-- **Multiple photos per product (up to 5):** each sample product has 3–4 photos. On a product card, hover to crossfade to the second photo, with a "📷 N photos" badge. In Quick View, a full gallery — large photo with prev/next arrows, clickable thumbnails, dots, keyboard ← →, and touch swipe. Cart and checkout use the first (cover) photo.
-- Search, category filter, sort, wishlist, product quick-view
-- Cart drawer with quantity controls + free-shipping progress bar (free over ₹999 by default)
-- Customer register / login (stored locally in the browser), My Orders
-- Checkout: **Cash on Delivery works end-to-end** — generates an order code like `MWL-123456`, shows a confirmation screen, saves the order. Track it via **Track Order** (code + email).
-- UPI and Razorpay are shown as **Coming Soon** placeholders — no real payments are taken.
+- `index.html`, `style.css`, `app.js` — vanilla storefront (light pinkish gradient design)
+- `functions/api/[[path]].js` — Pages Functions API: auth, products, orders, admin, Razorpay
+- `migrations/0001_init.sql` — D1 schema + 15 sample products across 7 categories
+- `wrangler.toml` — D1 binding `DB` → database `made-with-love-crochet`
 
-## Owner Dashboard
+## Exact free setup steps
 
-Open the site, scroll to the footer and click **Owner Dashboard**, or go to:
-`https://sunil5092.github.io/made-with-love-crochet/#/admin`
+### 1. D1 database (already created)
+Database `made-with-love-crochet` exists and its ID is already in `wrangler.toml`.
+Run the migration once (creates tables + seeds sample products):
 
-- **First open:** choose an owner passcode (4+ characters) and write it down. It is stored only in *that browser's* `localStorage` (hashed), not on GitHub. If you forget it, clear site data for this page in that browser and set a new one. This is a demo-grade lock for a single-owner device — do not rely on it on a shared computer.
-- **Products tab:** add / edit / delete products — name, price, MRP, category, description, stock, badge, and **up to 5 photos per product**:
-  - **Add by URL:** paste an image URL in the "Add by URL" box and click **+ Add by URL**.
-  - **Upload photos:** use the file picker — you can select several images at once. They are stored as data URLs in that browser's `localStorage`.
-  - **Reorder / cover:** use ↑ / ↓ to reorder, or **★ Cover** to make any photo the first (cover) photo — the cover is what shows on the product card and in the cart.
-  - **Remove:** click ✕ on any photo. At least 1 photo is required — a product cannot be saved with none.
-  - Editing an existing product shows its current photos, so you can add, remove, or reorder them without re-uploading the rest. Old products saved with a single `image` field are migrated automatically — that image becomes photo 1.
-- **Orders tab:** see COD orders and update status (Confirmed → Packed → Shipped → Delivered).
-- **Customers tab:** registered customers.
-- **Store Settings:** store name, Instagram URL, UPI ID, **Razorpay Key ID field**, free-shipping threshold, shipping fee. Changes update the shop immediately.
+```bash
+npx wrangler d1 migrations apply made-with-love-crochet --remote
+```
 
-Demo customer login: `demo@madewithlove.in` / `demo123`
+No local install? In the Cloudflare dashboard: **Storage & Databases → D1 → made-with-love-crochet → Console**, paste the contents of `migrations/0001_init.sql`, and run it.
 
-## How to open it locally
+### 2. Deploy on Cloudflare Pages (free)
+1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git**.
+2. Select GitHub repo `sunil5092/made-with-love-crochet`, branch `main`.
+3. Build settings: framework preset **None**, build command **(leave empty)**, build output directory **`.`** (root).
+4. Deploy. Every push to `main` auto-deploys.
 
-Just open `index.html` in a browser, or serve it: `python3 -m http.server` in this folder, then visit `http://localhost:8000`.
+### 3. Bind the database to Pages
+Pages project → **Settings → Bindings → Add → D1 database**:
+- Variable name: `DB`
+- Database: `made-with-love-crochet`
 
-## Enable GitHub Pages (2 clicks)
+(`wrangler.toml` already declares this binding; confirm it appears after the first deploy, then redeploy.)
 
-1. On GitHub, open this repo → **Settings → Pages**.
-2. Under **Build and deployment → Source**, choose **Deploy from a branch**, branch **main**, folder **/ (root)**, then **Save**.
-3. Wait a minute, then open https://sunil5092.github.io/made-with-love-crochet/
+### 4. Set environment secrets
+Pages project → **Settings → Variables and Secrets** (Production). Add as **Secret** type:
 
-## Adding Razorpay later (when you're ready)
+| Name | Value |
+|---|---|
+| `AUTH_SECRET` | A long random string (e.g. generate 48+ random characters). Signs login tokens. |
+| `ADMIN_EMAIL` | The owner's email. Registering with this email gives owner dashboard access. |
+| `RAZORPAY_KEY_ID` | From Razorpay Dashboard → Settings → API Keys (`rzp_test_…` first, then `rzp_live_…`). |
+| `RAZORPAY_KEY_SECRET` | Razorpay Key Secret. **Server-only — never put this in code or GitHub.** |
+| `RAZORPAY_WEBHOOK_SECRET` | The secret you set when creating the Razorpay webhook (step 5). |
 
-1. Create a Razorpay account, get your **Key ID** (`rzp_test_…` for testing, `rzp_live_…` for real payments). **Never put your Key Secret in this repo or in the site.**
-2. In the Owner Dashboard → **Store Settings**, paste the Key ID into the Razorpay Key ID field and save.
-3. Then wire Razorpay Checkout into `app.js`: in `openCheckout()`, replace the Razorpay placeholder branch in `placeOrder()` with a real `new Razorpay({...})` call using `settings.razorpayKeyId`, amount in paise, and verify the payment on your own server before marking the order paid. Until that code is added, Razorpay stays as a clearly labelled placeholder and COD remains the working payment method.
+Redeploy after adding secrets. Until Razorpay keys are set, checkout clearly shows “payments being set up” — it never fakes a successful payment.
 
-## Notes / limits
+### 5. Razorpay webhook
+Razorpay Dashboard → **Settings → Webhooks → Add webhook**:
+- URL: `https://<your-pages-domain>/api/payments/razorpay/webhook`
+- Secret: create one and save the same value as `RAZORPAY_WEBHOOK_SECRET` in Cloudflare.
+- Events: `payment.captured`, `payment.failed`, `order.paid`.
 
-- This is a **static demo store**: products, carts, accounts and orders are per-browser (`localStorage`). A customer on another phone won't see your browser's orders — for a real shared store you need a backend / hosted shop (e.g. the Muse fullstack version, Shopify, or Razorpay + a small server).
-- Product photos are free Unsplash images with a fallback image if one fails to load. Replace them in the dashboard with your own product photos before launching for real customers.
+Test with Razorpay **test keys** and test UPI/card first. Go live only after a full test order is verified in the Owner Dashboard. Complete Razorpay KYC to accept real payments.
+
+### 6. Owner access
+1. Open the live site → account icon → **Create account** using the exact `ADMIN_EMAIL` address.
+2. That account gets the **owner** role → footer **Owner dashboard**.
+3. Replace sample products: edit name, category, price, stock, description and image URLs (up to 8 photos per product). The Razorpay **Key ID** (public only) can also be set in Dashboard → Settings.
+
+## Local development (optional)
+
+```bash
+cp .dev.vars.example .dev.vars   # fill local-only values; .dev.vars is gitignored
+npx wrangler d1 migrations apply made-with-love-crochet --local
+npx wrangler pages dev .
+```
+
+## Security notes
+
+- Passwords: PBKDF2 (100k iterations, WebCrypto). Sessions: HS256 JWT signed with `AUTH_SECRET`.
+- Razorpay orders are created server-side; payment signature and webhook signature are verified server-side before any order is marked paid.
+- Key Secret / webhook secret / `AUTH_SECRET` exist only as Cloudflare secrets. Never commit them, never paste them in chat.
+- All D1 queries are parameterized; admin APIs require owner role or `ADMIN_EMAIL` match.

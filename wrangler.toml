@@ -1,0 +1,9 @@
+name = "made-with-love-crochet"
+compatibility_date = "2026-12-26"
+pages_build_output_dir = "."
+
+[[d1_databases]]
+binding = "DB"
+database_name = "made-with-love-crochet"
+database_id = "14f0f85e-cbb1-4f55-8eac-43acf9f26c17"
+migrations_dir = "migrations"
