@@ -2302,3 +2302,16 @@ html,body{overflow-x:hidden}
   .hero-intro-btn{padding:.95rem 1.25rem}
 }
 @media(prefers-reduced-motion:reduce){.hero-intro-btn{transition:none}}
+
+/* Script brand name in one line above the hero arch */
+.hero-brand-script{
+  font-family:"Pinyon Script",cursive;
+  font-size:clamp(1.9rem,9vw,3.4rem);
+  line-height:1.25;
+  color:#e75480;
+  text-align:center;
+  white-space:nowrap;
+  margin:0 0 .35rem;
+  padding-inline:.5rem;
+  max-width:100%;
+}
