@@ -215,11 +215,11 @@ body{background-size:160% 160%;animation:gradientShift 28s ease-in-out infinite 
 
 /* Marquee */
 .marquee{overflow:hidden;margin:0 -1.1rem;padding:.85rem 0;border-block:1px solid var(--line);
-  background:linear-gradient(90deg,rgba(255,227,236,.75),rgba(255,233,221,.75),rgba(255,227,236,.75));
+  background:linear-gradient(90deg,#a44a5e,#c97b63,#a44a5e);border-radius:14px;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
   mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
 .marquee-track{display:flex;gap:1.6rem;width:max-content;animation:marqueeScroll 30s linear infinite;
-  font-family:"DM Serif Display",Georgia,serif;font-size:1.15rem;color:#6d3542;white-space:nowrap}
+  font-family:"DM Serif Display",Georgia,serif;font-size:1.15rem;color:#fff;white-space:nowrap}
 .marquee:hover .marquee-track{animation-play-state:paused}
 @keyframes marqueeScroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 
