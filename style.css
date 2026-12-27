@@ -678,3 +678,105 @@ body::after{background:radial-gradient(circle,rgba(222,150,105,.75),transparent 
 body{background-size:180% 180%;animation:brandGradient 18s ease-in-out infinite alternate}
 @keyframes brandGradient{from{background-position:0% 0%}to{background-position:100% 100%}}
 @media (prefers-reduced-motion:reduce){body{animation:none}}
+
+/* ===== Sectional brand-gradient bands (no single solid colour) =====
+   Each section is a full-bleed gradient band in logo colours:
+   dusty rose #e4a3a1 → blush → terracotta peach → gift-tag cream,
+   story in richer terracotta, footer deep rose/brown with light text.
+   Stitch-dot overlay + soft colour blobs on every band. */
+html,body{overflow-x:clip}
+body{background-attachment:scroll;background-size:160% 160%}
+main{padding-bottom:0}
+.hero,.section,.marquee{
+  margin-inline:calc(50% - 50vw);
+  padding-inline:calc(50vw - 50%);
+}
+.hero{
+  padding-top:3.4rem;padding-bottom:3rem;
+  background:
+    radial-gradient(560px 380px at 88% 6%, rgba(191,104,76,.55), transparent 65%),
+    radial-gradient(520px 420px at 4% 96%, rgba(176,82,104,.50), transparent 65%),
+    radial-gradient(rgba(255,250,244,.38) 1.4px, transparent 1.6px),
+    linear-gradient(150deg,#df9d99 0%,#e8a7a3 30%,#eeb9ac 58%,#f4cdb2 82%,#f9e3c8 100%);
+  background-size:auto,auto,22px 22px,auto;
+}
+.hero-copy{
+  background:linear-gradient(155deg,rgba(255,248,238,.78),rgba(255,243,227,.42));
+  border:1px solid rgba(255,250,244,.65);border-radius:28px;
+  padding:1.7rem 1.8rem;box-shadow:0 18px 44px rgba(132,54,75,.20);
+  backdrop-filter:blur(6px);
+}
+.hero .eyebrow{color:#6e2a3d}
+.hero-sub{color:#452a21}
+.hero .trust-row{color:#5d3a2e}
+.marquee{border-radius:0;border-block:0;padding-block:.9rem;
+  box-shadow:0 10px 28px rgba(132,54,75,.28)}
+.section{padding-top:3rem;padding-bottom:3.1rem}
+#categories{
+  background:
+    radial-gradient(520px 340px at 96% 0%, rgba(228,163,161,.65), transparent 65%),
+    radial-gradient(460px 340px at 0% 100%, rgba(240,195,154,.55), transparent 65%),
+    radial-gradient(rgba(132,54,75,.13) 1.4px, transparent 1.6px),
+    linear-gradient(165deg,#f3c6c2 0%,#f7d9d4 38%,#fbe7da 72%,#fdf0e0 100%);
+  background-size:auto,auto,22px 22px,auto;
+}
+#shop{
+  background:
+    radial-gradient(560px 380px at 4% 4%, rgba(240,195,154,.60), transparent 65%),
+    radial-gradient(560px 420px at 98% 96%, rgba(228,163,161,.55), transparent 65%),
+    radial-gradient(rgba(185,138,74,.16) 1.4px, transparent 1.6px),
+    linear-gradient(170deg,#fdf0dd 0%,#fbe3cf 42%,#f7d3bc 78%,#f3c8ae 100%);
+  background-size:auto,auto,22px 22px,auto;
+}
+#story{
+  background:
+    radial-gradient(560px 400px at 92% 12%, rgba(255,227,196,.55), transparent 65%),
+    radial-gradient(520px 400px at 2% 92%, rgba(156,66,88,.45), transparent 65%),
+    radial-gradient(rgba(255,250,244,.32) 1.4px, transparent 1.6px),
+    linear-gradient(150deg,#eec0a6 0%,#e6a98c 42%,#dd9678 78%,#d98a6e 100%);
+  background-size:auto,auto,22px 22px,auto;
+}
+#story h2{color:#3a241c}
+#story p{color:#452a21}
+#story .btn.primary{box-shadow:0 14px 30px rgba(90,40,50,.38);border-color:rgba(255,250,244,.55)}
+#track{
+  background:
+    radial-gradient(520px 340px at 96% 96%, rgba(228,163,161,.60), transparent 65%),
+    radial-gradient(rgba(132,54,75,.12) 1.4px, transparent 1.6px),
+    linear-gradient(165deg,#f6d3ce 0%,#f9ddd2 48%,#fbe6d8 100%);
+  background-size:auto,22px 22px,auto;
+}
+#admin{
+  background:
+    radial-gradient(rgba(185,138,74,.14) 1.4px, transparent 1.6px),
+    linear-gradient(170deg,#fdf3e3 0%,#fbe7da 60%,#f6d3ce 100%);
+  background-size:22px 22px,auto;
+}
+/* Cards pop against the coloured bands */
+.product-card,.category-tile{box-shadow:0 12px 30px rgba(132,54,75,.20)}
+.chip{box-shadow:0 4px 14px rgba(132,54,75,.12)}
+.search{box-shadow:0 6px 18px rgba(132,54,75,.12)}
+/* Footer: deep rose → brown gradient, light text */
+footer{
+  max-width:none;margin:0;border-top:0;color:#fdf0e2;
+  padding:2.6rem calc(max(1.1rem,(100vw - 1240px)/2 + 1.1rem)) 3rem;
+  background:
+    radial-gradient(560px 320px at 88% 0%, rgba(191,104,76,.50), transparent 65%),
+    radial-gradient(rgba(255,240,226,.16) 1.4px, transparent 1.6px),
+    linear-gradient(155deg,#84364b 0%,#6e3542 38%,#5d3327 72%,#3a241c 100%);
+  background-size:auto,22px 22px,auto;
+}
+footer strong{color:#fff8ec}
+footer em{color:#f3c6c2}
+footer p{color:rgba(253,240,226,.88)}
+footer .fine{color:rgba(253,240,226,.72)}
+.footer-links a,.footer-links button{color:#fdf0e2}
+.footer-links a:hover,.footer-links button:hover{color:#f3c6c2}
+@media (max-width:760px){
+  .hero{padding-top:1.5rem;padding-bottom:1.9rem}
+  .hero-copy{padding:1.15rem 1.15rem 1.25rem;border-radius:24px}
+  .section{padding-top:2.1rem;padding-bottom:2.3rem}
+  .marquee{margin-inline:calc(50% - 50vw);padding-inline:0}
+  footer{padding:2rem .95rem 2.4rem}
+}
+@media (prefers-reduced-motion:reduce){body{animation:none}}
