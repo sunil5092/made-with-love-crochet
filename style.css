@@ -2377,3 +2377,37 @@ body.menu-open .nav-links{opacity:0;visibility:hidden;pointer-events:none}
 .menu-cat-arch-name{overflow-wrap:anywhere}
 html,body{overflow-x:clip!important}
 .site-header{position:sticky!important;top:0!important;z-index:80!important}
+
+/* ===== Fixed header always; sheets fill to just under it =====
+   The header is position:fixed (not sticky): sticky was carried
+   off-screen when the scroll lock pinned the body, leaving a nav-height
+   gap above the product sheet with background tiles showing through.
+   Body padding-top reserves the FULL chrome height (--chrome-h, measured
+   in app.js) at all times -- including while the ticker/search are
+   collapsed for the product/menu sheets -- so the page behind a sheet
+   never jumps on collapse, expand, resize or scroll-lock. */
+.site-header{
+  position:fixed!important;top:0!important;left:0;right:0;
+  width:100%;z-index:80!important;
+}
+body{padding-top:var(--chrome-h)}
+body.scroll-locked{padding-top:var(--chrome-h)}
+/* Sheets/scrim fill everything below the visible header: full chrome
+   normally, nav only while product/menu is open (--sheet-top). No gap. */
+.scrim,.modal,.filter-backdrop{
+  top:var(--sheet-top);bottom:0;left:0;right:0;height:auto;
+}
+.drawer,.menu-drawer{
+  top:var(--sheet-top);bottom:auto;
+  height:calc(100dvh - var(--sheet-top));
+}
+#productModal{
+  top:var(--sheet-top);
+  height:calc(100dvh - var(--sheet-top));
+  transition:top .38s var(--ease-smooth),height .38s var(--ease-smooth);
+}
+#productModal .modal-card{height:100%;max-height:100%}
+/* Anchors land below the fixed header */
+#categories,#shop,#story,#track,#admin{
+  scroll-margin-top:calc(var(--chrome-h) + 12px);
+}

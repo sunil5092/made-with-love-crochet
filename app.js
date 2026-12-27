@@ -102,7 +102,8 @@ function renderCounts() {
   const m = $('#mobileCartCount'); if (m) { m.textContent = count; m.hidden = !count; }
 }
 
-/* Sticky chrome = ticker + header nav + search (all inside .site-header).
+/* Fixed chrome = ticker + header nav + search (all inside .site-header,
+   position:fixed at the top; body padding-top reserves --chrome-h).
    Sheets/drawers/scrim start below it via --sheet-top, so the menu icon,
    logo, account and bag stay visible and clickable above a sheet.
    --chrome-h is the FULL chrome height (ticker + nav + search); it is not
@@ -121,12 +122,32 @@ let menuChromeRaf = null;
 let productChromeOpen = false;
 let menuChromeOpen = false;
 let chromeCollapsed = false;
+/* Expanded ticker/search heights, remembered so the FULL chrome height
+   can be recomputed while they are collapsed (product/menu open) or
+   animating: --chrome-h (and the body padding-top it drives) then stays
+   at the full height through collapse/expand and resizes, so the page
+   behind a sheet never jumps. */
+let chromeParts = null;
 function syncChromeHeight() {
   const header = $('.site-header');
   const nav = $('.site-header .nav');
-  if (nav) document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
-  if (header && !chromeCollapsed && !chromeTransitioning) {
-    document.documentElement.style.setProperty('--chrome-h', `${header.offsetHeight}px`);
+  if (!header || !nav) return;
+  const root = document.documentElement.style;
+  root.setProperty('--nav-h', `${nav.offsetHeight}px`);
+  if (!chromeCollapsed && !chromeTransitioning) {
+    const ticker = $('.site-header .topbar');
+    const search = $('#headerSearch');
+    chromeParts = {
+      ticker: ticker ? ticker.offsetHeight : 0,
+      search: search ? search.offsetHeight : 0,
+      /* border etc.: whatever the parts do not account for */
+      extra: header.offsetHeight - nav.offsetHeight
+        - (ticker ? ticker.offsetHeight : 0) - (search ? search.offsetHeight : 0),
+    };
+    root.setProperty('--chrome-h', `${header.offsetHeight}px`);
+  } else if (chromeParts) {
+    root.setProperty('--chrome-h',
+      `${nav.offsetHeight + chromeParts.ticker + chromeParts.search + chromeParts.extra}px`);
   }
 }
 /* Collapse/expand the ticker + search, smoothly. The sheet/drawer top
@@ -173,9 +194,9 @@ document.fonts?.ready.then(syncChromeHeight).catch(() => {});
    product->menu) never unlock/restore mid-transition: the page is pinned
    with body position:fixed at top:-scrollY on first lock and the exact
    scroll position is restored only when the last owner releases.
-   While locked, CSS pins .site-header fixed (a sticky header would be
-   carried off-screen by the fixed body) and pads the body by --chrome-h
-   so the background does not jump. */
+   The header is position:fixed always, so it stays on screen above the
+   sheet even though the body is pinned; body padding-top stays at the
+   full --chrome-h, so the background does not jump. */
 const scrollLockOwners = new Set();
 let scrollLockY = null;
 function lockScroll(owner) {

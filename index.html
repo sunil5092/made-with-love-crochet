@@ -28,6 +28,11 @@ var pl=document.createElement('link');pl.rel='preload';pl.as='image';pl.href=u;p
 @keyframes heroShimmer{from{background-position:120% 0}to{background-position:-100% 0}}
 @media(max-width:760px){.hero-art,.hero-skeleton{width:min(330px,100%)}.hero-skeleton-window{border-width:8px}}
 @media(prefers-reduced-motion:reduce){.hero-skeleton-window{animation:none}}
+/* Fixed header from first paint: body padding reserves the full chrome
+   height (fallbacks match style.css; app.js measures the exact height). */
+.site-header{position:fixed;top:0;left:0;right:0;width:100%;z-index:80}
+body{padding-top:172px}
+@media(max-width:760px){body{padding-top:161px}}
 </style>
 </head>
 <body>
