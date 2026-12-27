@@ -2151,3 +2151,100 @@ body.scroll-locked .site-header{position:fixed;top:0;left:0;right:0;width:100%;z
 .modal-card,.drawer,.menu-links,.filter-body,.addr-list{
   overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .scrim,.filter-backdrop,.modal{overscroll-behavior:contain;touch-action:none}
+
+/* ===== Product open: nav-only header, full-screen square sheet =====
+   While a product is open the ticker + search collapse away (menu left,
+   logo centre, Account + Bag right stay), and every sheet/scrim top
+   moves from the full chrome height up to the nav height (--sheet-top),
+   animated over the same duration so header and sheet move together.
+   Closing (or swapping to cart/account/checkout/menu) expands the
+   ticker + search back and the sheet top settles back down. */
+:root{--nav-h:68px;--sheet-top:var(--chrome-h)}
+@media(max-width:760px){:root{--nav-h:62px}}
+body.product-open{--sheet-top:var(--nav-h)}
+
+/* Ticker + search collapse smoothly; nav links fade out on desktop */
+.site-header .topbar{max-height:34px;transition:max-height .38s var(--ease-smooth),padding .38s var(--ease-smooth),opacity .3s ease}
+.header-search{max-height:74px;overflow:hidden;transition:max-height .38s var(--ease-smooth),padding .38s var(--ease-smooth),opacity .3s ease}
+.nav-links{transition:opacity .3s ease,visibility .3s}
+body.product-open .site-header .topbar{max-height:0;padding-block:0!important;opacity:0}
+body.product-open .header-search{max-height:0;padding-top:0;padding-bottom:0;opacity:0;pointer-events:none}
+body.product-open .nav-links{opacity:0;visibility:hidden;pointer-events:none}
+
+/* Sheets/scrim follow --sheet-top (full chrome <-> nav only) */
+.scrim{top:var(--sheet-top);transition:top .38s var(--ease-smooth)}
+.modal{top:var(--sheet-top);transition:top .38s var(--ease-smooth)}
+.modal-card{max-height:calc(100dvh - var(--sheet-top) - 2rem);transition:max-height .38s var(--ease-smooth)}
+.drawer,.menu-drawer{top:var(--sheet-top);height:calc(100dvh - var(--sheet-top));
+  transition:transform .48s var(--ease-smooth),top .38s var(--ease-smooth),height .38s var(--ease-smooth)!important}
+.filter-backdrop{top:var(--sheet-top);transition:opacity .32s ease,background-color .32s ease,top .38s var(--ease-smooth)}
+@media(max-width:760px){
+  .modal-card,.modal-card.wide-card{max-height:calc(100dvh - var(--sheet-top))}
+  .filter-panel{max-height:calc(100dvh - var(--sheet-top))}
+}
+/* Locked background keeps the full-chrome padding, so collapsing the
+   search never shifts the page behind the sheet */
+body.scroll-locked{padding-top:var(--locked-chrome-h,var(--chrome-h))}
+
+/* Product sheet fills the screen below the header: square corners,
+   no side gaps. Mobile is edge-to-edge; desktop is a large full-height
+   sheet, still square. */
+#productModal{padding:0;place-items:stretch}
+#productModal .modal-card{
+  width:min(980px,100%);height:calc(100dvh - var(--sheet-top));
+  max-height:calc(100dvh - var(--sheet-top));
+  margin:0 auto;border-radius:0;padding:0;
+  box-shadow:0 24px 60px rgba(143,29,71,.28);
+  transition:height .38s var(--ease-smooth),max-height .38s var(--ease-smooth);
+}
+#productModal:not([hidden]) .modal-card{animation:productSheetIn .42s var(--ease-smooth) both}
+@keyframes productSheetIn{from{opacity:0;transform:translate3d(0,18px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+#productModal .modal-close{top:.7rem;margin:.7rem .7rem -44px 0}
+#productDetail{min-height:100%}
+#productModal .ref-detail{min-height:100%;padding:1.4rem 1.4rem 0;gap:1.15rem;
+  grid-template-rows:auto auto auto 1fr auto;align-content:start}
+#productModal .detail-buybar{align-self:end;margin-inline:-1.4rem;padding-inline:1.4rem}
+#productModal .gallery-main-wrap{border-radius:14px}
+#productModal .gallery-slide .gallery-main{border-radius:14px}
+
+/* Smaller, tighter text under the product image (~15% down) */
+#productModal .detail-info .product-cat{font-size:.58rem;letter-spacing:.13em}
+#productModal .detail-info h2{font-size:clamp(1.55rem,3.1vw,2.2rem);line-height:1.08;margin:.15rem 0 .25rem}
+#productModal .detail-price{font-size:1.32rem}
+#productModal .detail-price-row{gap:.55rem;margin:.1rem 0 0}
+#productModal .detail-mrp{font-size:.84rem}
+#productModal .detail-off{font-size:.86rem}
+#productModal .detail-taxes{font-size:.8rem;margin:.1rem 0 .5rem}
+#productModal .detail-desc{font-size:.88rem;line-height:1.5;margin:.35rem 0}
+#productModal .detail-info .stock-note{font-size:.8rem;margin:.3rem 0}
+#productModal .detail-colors{margin:.8rem 0 .1rem}
+#productModal .detail-color-label{font-size:.9rem;margin:0 0 .45rem}
+#productModal .detail-qty-row{font-size:.92rem;margin:.8rem 0;gap:.8rem}
+#productModal .trust-badges{margin:.95rem 0 .3rem;padding:.75rem 0}
+#productModal .trust-badge{font-size:.74rem}
+#productModal .detail-delivery{margin:.75rem 0 .85rem}
+#productModal .detail-delivery-label{font-size:.92rem;margin:0 0 .4rem}
+#productModal .detail-info .fine{font-size:.8rem}
+#productModal .pincode-msg{font-size:.84rem}
+#productModal .detail-related h3,#productModal .detail-reviews h3{font-size:1rem;margin:0 0 .65rem}
+#productModal .related-name{font-size:.82rem}
+#productModal .related-price{font-size:.88rem}
+#productModal .detail-buybar .detail-action{min-height:50px;font-size:.95rem;padding:.7rem 1rem}
+
+@media(max-width:760px){
+  /* Edge-to-edge: photo fills the width, text keeps side padding */
+  #productModal .modal-card{width:100%}
+  #productModal .ref-detail{padding:0;gap:.85rem}
+  #productModal .gallery-main-wrap{border-radius:0}
+  #productModal .gallery-slide .gallery-main{border-radius:0}
+  #productModal .ref-detail .thumbs{padding:.55rem 1rem 0;margin-top:0}
+  #productModal .detail-info{padding:.1rem 1rem 0}
+  #productModal .detail-return,#productModal .detail-reviews,#productModal .detail-related{margin-inline:1rem}
+  #productModal .detail-buybar{margin-inline:0;padding-inline:1rem}
+  #productModal .detail-info h2{font-size:1.55rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .site-header .topbar,.header-search,.nav-links,.scrim,.modal,.modal-card,
+  .drawer,.menu-drawer,.filter-backdrop,#productModal .modal-card{transition:none!important}
+  #productModal:not([hidden]) .modal-card{animation:none!important}
+}

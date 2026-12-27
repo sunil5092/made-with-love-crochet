@@ -86,11 +86,45 @@ function renderCounts() {
 }
 
 /* Sticky chrome = ticker + header nav + search (all inside .site-header).
-   Sheets/drawers/scrim start below it via --chrome-h, so the menu icon,
-   logo, account, bag and search stay visible and clickable above a sheet. */
+   Sheets/drawers/scrim start below it via --sheet-top, so the menu icon,
+   logo, account and bag stay visible and clickable above a sheet.
+   --chrome-h is the FULL chrome height (ticker + nav + search); it is not
+   re-measured while the product sheet has the ticker/search collapsed or
+   while they are animating back, so the background never jumps.
+   --nav-h is the nav row alone: while a product is open the ticker and
+   search collapse away and the sheet rises to just under the nav. */
+let chromeTransitioning = false;
+let chromeTransitionTimer = null;
+let productChromeRaf = null;
 function syncChromeHeight() {
   const header = $('.site-header');
-  if (header) document.documentElement.style.setProperty('--chrome-h', `${header.offsetHeight}px`);
+  const nav = $('.site-header .nav');
+  if (nav) document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
+  if (header && !document.body.classList.contains('product-open') && !chromeTransitioning) {
+    document.documentElement.style.setProperty('--chrome-h', `${header.offsetHeight}px`);
+  }
+}
+/* Collapse/expand the ticker + search around the product sheet, smoothly.
+   The sheet top (--sheet-top) animates in CSS over the same duration. */
+function setProductChrome(open) {
+  if (productChromeRaf) { cancelAnimationFrame(productChromeRaf); productChromeRaf = null; }
+  const isOpen = document.body.classList.contains('product-open');
+  if (open === isOpen) return;
+  const search = $('#headerSearch');
+  const ticker = $('.site-header .topbar');
+  if (open && search && search.contains(document.activeElement)) document.activeElement.blur();
+  document.body.classList.toggle('product-open', open);
+  [search, ticker].forEach((el) => {
+    if (!el) return;
+    el.inert = open;
+    if (open) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden');
+  });
+  chromeTransitioning = true;
+  clearTimeout(chromeTransitionTimer);
+  chromeTransitionTimer = setTimeout(() => {
+    chromeTransitioning = false;
+    syncChromeHeight();
+  }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 440);
 }
 syncChromeHeight();
 window.addEventListener('resize', syncChromeHeight);
@@ -112,6 +146,10 @@ function lockScroll(owner) {
   scrollLockOwners.add(owner);
   if (scrollLockY !== null) return;
   syncChromeHeight();
+  /* Freeze the body padding at the FULL chrome height: collapsing the
+     search for the product sheet must not shift the locked background. */
+  const fullChrome = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--chrome-h'));
+  if (fullChrome) document.documentElement.style.setProperty('--locked-chrome-h', `${fullChrome}px`);
   scrollLockY = window.scrollY || document.documentElement.scrollTop || 0;
   const body = document.body;
   body.style.position = 'fixed';
@@ -157,11 +195,23 @@ function openLayer(el) {
   lockScroll('layer'); /* before closeMenu so a menu->layer swap stays locked */
   closeMenu({ returnFocus: false });
   LAYER_SELECTORS.forEach((sel) => { const layer = $(sel); if (layer && layer !== el) layer.hidden = true; });
+  const isProduct = el.id === 'productModal';
+  if (!isProduct) setProductChrome(false); /* search/ticker return for other sheets */
   el.hidden = false; $('#scrim').hidden = false;
   document.body.classList.add('layer-open');
+  if (isProduct && !document.body.classList.contains('product-open')) {
+    /* Next frame, so the sheet top and the collapsing search animate
+       together from the full chrome height up to the nav. */
+    productChromeRaf = requestAnimationFrame(() => {
+      productChromeRaf = null;
+      if (!el.hidden) setProductChrome(true);
+    });
+  }
 }
 function closeLayers() {
   clearInterval(window.__mwlGalleryTimer);
+  setProductChrome(false); /* search/ticker expand back */
+
   closeFilterPanel({ returnFocus: false });
   closeMenu();
   LAYER_SELECTORS.forEach((s) => { $(s).hidden = true; });
