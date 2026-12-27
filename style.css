@@ -2248,3 +2248,11 @@ body.scroll-locked{padding-top:var(--locked-chrome-h,var(--chrome-h))}
   .drawer,.menu-drawer,.filter-backdrop,#productModal .modal-card{transition:none!important}
   #productModal:not([hidden]) .modal-card{animation:none!important}
 }
+#productModal .modal-card{width:100vw!important;max-width:100vw!important;margin:0!important}
+@media(min-width:761px){#productModal .modal-card{width:min(980px,100vw)!important;margin:0 auto!important}}
+#productDetail,#productModal .ref-detail,#productModal .gallery-main-wrap,#productModal .detail-buybar{width:100%!important;max-width:100%!important;box-sizing:border-box}
+#productModal .ref-detail{grid-template-columns:minmax(0,1fr)!important}
+#productModal .gallery-track,#productModal .gallery-slide{width:100%}
+#productModal .detail-buybar{display:grid;grid-template-columns:1fr;gap:.6rem}
+#productModal .detail-buybar .detail-action{width:100%}
+html,body{overflow-x:hidden}
