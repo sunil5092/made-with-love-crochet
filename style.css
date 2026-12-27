@@ -1784,3 +1784,31 @@ footer em,.footer .love-word{color:#8f1d47!important}
 /* Bigger scrolling top text */
 .topbar{font-size:1.02rem!important;font-weight:700;padding-block:.65rem!important}
 @media(max-width:760px){.topbar{font-size:.98rem!important}}
+
+/* Animated sliding product gallery + smooth motion system */
+:root{--ease-smooth:cubic-bezier(.22,.9,.28,1);--ease-spring:cubic-bezier(.22,1.2,.32,1)}
+.gallery-main-wrap{overflow:hidden;border-radius:18px;touch-action:pan-y;cursor:grab}
+.gallery-main-wrap:active{cursor:grabbing}
+.gallery-track{display:flex;will-change:transform;transition:transform .58s var(--ease-smooth);transform:translate3d(0,0,0)}
+.gallery-track.dragging{transition:none}
+.gallery-slide{flex:0 0 100%;min-width:0}
+.gallery-slide .gallery-main{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;background:#ffe0ea;user-select:none;-webkit-user-drag:none;transition:none}
+.gallery-dots button{transition:width .35s var(--ease-smooth),background-color .25s ease,transform .25s var(--ease-smooth)}
+.thumbs button{transition:transform .3s var(--ease-smooth),outline-color .25s ease,border-color .25s ease}
+.thumbs button:active{transform:scale(.94)}
+.hero-arch-track{transition:transform .62s var(--ease-smooth)!important;will-change:transform}
+.hero-arch-dot{transition:width .35s var(--ease-smooth),background-color .25s ease,transform .25s var(--ease-smooth)}
+.modal:not([hidden]){animation:modalFade .32s ease both}
+.modal:not([hidden]) .modal-card{animation:modalInSmooth .46s var(--ease-spring) both;will-change:transform,opacity}
+@keyframes modalFade{from{opacity:0}to{opacity:1}}
+@keyframes modalInSmooth{from{opacity:0;transform:translate3d(0,26px,0) scale(.975)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+.btn,.btn-cart-outline,.btn-buy-now,.icon-btn,.menu-btn,.wish,.category-pill,.chip{transition:transform .28s var(--ease-smooth),background-color .25s ease,border-color .25s ease,color .25s ease,box-shadow .3s ease;will-change:transform}
+.btn:active,.btn-cart-outline:active:not([disabled]),.btn-buy-now:active:not([disabled]),.icon-btn:active,.menu-btn:active{transform:scale(.965)}
+.product-card{transition:transform .38s var(--ease-smooth),box-shadow .38s ease}
+@media(hover:hover){.product-card:hover{transform:translate3d(0,-4px,0)}}
+.drawer,.menu-drawer{transition:transform .48s var(--ease-smooth)!important;will-change:transform}
+@media(prefers-reduced-motion:reduce){
+  .gallery-track,.hero-arch-track{transition:none!important}
+  .modal:not([hidden]),.modal:not([hidden]) .modal-card{animation:none!important}
+  .btn,.btn-cart-outline,.btn-buy-now,.product-card,.thumbs button,.gallery-dots button{transition:none!important}
+}

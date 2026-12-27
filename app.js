@@ -270,7 +270,7 @@ function renderProducts() {
         <button class="product-name" data-view="${p.id}">${esc(p.name)}</button>
         <span class="price-row"><span class="price">${money(p.price_paise)}</span>
         ${p.compare_at_paise && p.compare_at_paise > p.price_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</span>
-        <span class="stock-note${soldOut ? ' out' : (p.stock <= 5 ? ' low' : '')}">${soldOut ? 'Sold out' : (p.stock <= 5 ? `Only ${p.stock} ready` : 'Made to order')}</span>
+        ${soldOut || p.stock <= 5 ? `<span class="stock-note${soldOut ? ' out' : ' low'}">${soldOut ? 'Sold out' : `Only ${p.stock} ready`}</span>` : ''}
         <span class="tile-actions">
           <button class="btn-cart-outline" data-add="${p.id}" ${soldOut ? 'disabled' : ''} aria-label="${soldOut ? `Sold out: ${esc(p.name)}` : `Add ${esc(p.name)} to cart`}">${soldOut ? 'Sold out' : 'Add to Cart'}</button>
           <button class="btn-buy-now" data-buy="${p.id}" ${soldOut ? 'disabled' : ''} aria-label="${soldOut ? `Sold out: ${esc(p.name)}` : `Buy ${esc(p.name)} now`}">⚡ Buy Now</button>
@@ -343,14 +343,39 @@ function openProduct(id) {
     .filter((x) => x.id !== p.id)
     .sort((a, b) => (b.category === p.category) - (a.category === p.category))
     .slice(0, 6);
+  let galleryPaused = false;
+  const stopAuto = () => clearInterval(window.__mwlGalleryTimer);
+  const startAuto = () => {
+    stopAuto();
+    if (p.images.length < 2 || reducedMotion) return;
+    window.__mwlGalleryTimer = setInterval(() => {
+      if ($('#productModal')?.hidden) { stopAuto(); return; }
+      if (galleryPaused || document.hidden) return;
+      go(index + 1);
+    }, 3000);
+  };
+  const go = (i) => {
+    if (!p.images.length) return;
+    index = ((i % p.images.length) + p.images.length) % p.images.length;
+    const track = $('#galleryTrack');
+    if (track) track.style.transform = `translate3d(${-index * 100}%,0,0)`;
+    $$('#productDetail [data-dot], #productDetail [data-thumb]').forEach((b) => {
+      const n = Number(b.dataset.dot ?? b.dataset.thumb);
+      b.classList.toggle('active', n === index);
+      if (b.dataset.dot !== undefined) b.setAttribute('aria-current', String(n === index));
+    });
+    $$('#productDetail .gallery-slide').forEach((sl, n) => sl.setAttribute('aria-hidden', String(n !== index)));
+  };
   const draw = () => {
     const qtyNow = Math.max(1, Math.min(20, Math.floor(Number($('#detailQty')?.value)) || 1));
     $('#productDetail').innerHTML = `<div class="detail ref-detail">
       <div class="detail-gallery">
-        <div class="gallery-main-wrap">
-          <img class="gallery-main" src="${esc(p.images[index]?.url || '')}" alt="${esc(p.images[index]?.alt || p.name)}">
+        <div class="gallery-main-wrap" id="galleryWrap" ${p.images.length > 1 ? 'role="region" aria-roledescription="carousel" aria-label="Product photos"' : ''}>
+          <div class="gallery-track" id="galleryTrack">
+            ${(p.images.length ? p.images : [{url:'',alt:p.name}]).map((img,i)=>`<div class="gallery-slide" aria-hidden="${i!==index}"><img class="gallery-main" src="${esc(img.url||'')}" alt="${esc(img.alt||p.name)}" draggable="false"></div>`).join('')}
+          </div>
           ${p.images.length > 1 ? `<span class="gallery-dots">${p.images.map((img, i) =>
-            `<button data-thumb="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1} of ${p.images.length}" aria-current="${i === index}"></button>`).join('')}</span>` : ''}
+            `<button data-dot="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1} of ${p.images.length}" aria-current="${i === index}"></button>`).join('')}</span>` : ''}
         </div>
         ${p.images.length > 1 ? `<div class="thumbs">${p.images.map((img, i) =>
           `<button data-thumb="${i}" class="${i === index ? 'active' : ''}" aria-label="Photo ${i + 1}"><img src="${esc(img.url)}" alt=""></button>`).join('')}</div>` : ''}
@@ -359,7 +384,7 @@ function openProduct(id) {
         <p class="price-row"><span class="price detail-price">${money(p.price_paise)}</span>
         ${p.compare_at_paise && p.compare_at_paise > p.price_paise ? `<span class="compare">${money(p.compare_at_paise)}</span>` : ''}</p>
         <p class="detail-desc">${esc(cleanDescription(p.description))}</p>
-        <p class="stock-note${soldOut ? ' out' : ''}">${soldOut ? 'Sold out' : (p.stock <= 5 ? `Only ${p.stock} ready` : 'Made to order')}</p>
+        ${soldOut || p.stock <= 5 ? `<p class="stock-note${soldOut ? ' out' : ' low'}">${soldOut ? 'Sold out' : `Only ${p.stock} ready`}</p>` : ''}
         <div class="detail-qty-row"><span id="detailQtyLabel">Quantity</span>
           <span class="qty detail-qty">
             <button type="button" id="detailQtyMinus" aria-label="Decrease quantity" ${soldOut ? 'disabled' : ''}>−</button>
@@ -368,7 +393,7 @@ function openProduct(id) {
           </span>
         </div>
         <button class="btn ghost wide detail-wish" id="detailWish">${state.wishlist.includes(p.id) ? 'Saved in wishlist' : 'Save to wishlist'}</button>
-        <p class="fine">Free shipping over ${money(state.config.free_shipping_threshold_paise)} · Made to order in Hyderabad</p>
+        <p class="fine">Free shipping over ${money(state.config.free_shipping_threshold_paise)}</p>
       </div>
       ${related.length ? `<div class="detail-related">
         <h3>Related products</h3>
@@ -387,7 +412,31 @@ function openProduct(id) {
         <button class="btn-cart-outline detail-action" id="detailAdd" ${soldOut ? 'disabled' : ''}>${soldOut ? 'Sold out' : 'Add to Cart'}</button>
         <button class="btn-buy-now detail-action" id="detailBuy" ${soldOut ? 'disabled' : ''}>⚡ Buy Now</button>
       </div></div>`;
-    $$('#productDetail [data-thumb]').forEach((b) => b.addEventListener('click', () => { index = Number(b.dataset.thumb); draw(); }));
+    $$('#productDetail [data-thumb], #productDetail [data-dot]').forEach((b) => b.addEventListener('click', () => { go(Number(b.dataset.thumb ?? b.dataset.dot)); startAuto(); }));
+    go(index);
+    const wrap = $('#galleryWrap'), track = $('#galleryTrack');
+    if (wrap && track && p.images.length > 1) {
+      let startX = null, dx = 0;
+      wrap.addEventListener('pointerenter', () => { galleryPaused = true; });
+      wrap.addEventListener('pointerleave', () => { galleryPaused = false; });
+      wrap.addEventListener('focusin', () => { galleryPaused = true; });
+      wrap.addEventListener('focusout', () => { galleryPaused = false; });
+      wrap.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; startX = e.clientX; dx = 0; galleryPaused = true; track.classList.add('dragging'); wrap.setPointerCapture?.(e.pointerId); });
+      wrap.addEventListener('pointermove', (e) => {
+        if (startX === null) return;
+        dx = e.clientX - startX;
+        const w = wrap.clientWidth || 1;
+        track.style.transform = `translate3d(calc(${-index * 100}% + ${dx}px),0,0)`;
+      });
+      const endDrag = () => {
+        if (startX === null) return;
+        track.classList.remove('dragging');
+        if (Math.abs(dx) > 42) go(index + (dx < 0 ? 1 : -1)); else go(index);
+        startX = null; dx = 0; galleryPaused = false; startAuto();
+      };
+      wrap.addEventListener('pointerup', endDrag);
+      wrap.addEventListener('pointercancel', endDrag);
+    }
     const qtyInput = $('#detailQty');
     const setQty = (v) => { qtyInput.value = Math.max(1, Math.min(20, Math.floor(v) || 1)); };
     $('#detailQtyMinus')?.addEventListener('click', () => setQty(Number(qtyInput.value) - 1));
@@ -403,17 +452,11 @@ function openProduct(id) {
       const qty = Math.max(1, Math.min(20, Math.floor(Number(qtyInput.value)) || 1));
       addToCart(p.id, qty, null, { buyNow: true });
     });
-    $('#detailWish').addEventListener('click', () => { toggleWishlist(p.id); draw(); });
+    $('#detailWish').addEventListener('click', () => { const card=$('#productModal .modal-card'); const st=card?.scrollTop||0; toggleWishlist(p.id); draw(); if(card) card.scrollTop=st; });
     $$('#productDetail [data-related-view]').forEach((b) => b.addEventListener('click', () => openProduct(Number(b.dataset.relatedView))));
     $$('#productDetail [data-related-add]').forEach((b) => b.addEventListener('click', () => { closeLayers(); addToCart(Number(b.dataset.relatedAdd), 1, b); }));
   };
-  draw(); openLayer($('#productModal'));
-  if (p.images.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    window.__mwlGalleryTimer = setInterval(() => {
-      if ($('#productModal')?.hidden) { clearInterval(window.__mwlGalleryTimer); return; }
-      index = (index + 1) % p.images.length; draw();
-    }, 3000);
-  }
+  draw(); openLayer($('#productModal')); startAuto();
   const card = $('#productModal .modal-card'); if (card) card.scrollTop = 0;
 }
 
