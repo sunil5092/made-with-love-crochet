@@ -16,7 +16,7 @@ try{var c=JSON.parse(localStorage.getItem('mwl_hero_cache_v1')||'null');var u=c&
 if(u&&/^https:\/\//.test(u)){var o=new URL(u).origin;var pc=document.createElement('link');pc.rel='preconnect';pc.href=o;document.head.appendChild(pc);
 var pl=document.createElement('link');pl.rel='preload';pl.as='image';pl.href=u;pl.fetchPriority='high';document.head.appendChild(pl);}}catch(e){}
 </script>
-<link rel="stylesheet" href="style.css?v=20261227pad">
+<link rel="stylesheet" href="style.css?v=20261227wish">
 <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 <style>html,body{background-color:#ffd9e4!important;background-image:linear-gradient(155deg,#ffe0ea 0%,#ffd9e4 52%,#ffe6ee 100%)!important;color-scheme:light only;forced-color-adjust:none}main{background:transparent!important}
 .hero-art{width:min(380px,100%);margin-inline:auto}
@@ -50,6 +50,10 @@ body{padding-top:166px}
     <div class="nav-actions">
       <button class="icon-btn" id="accountBtn" aria-label="My account" title="My account">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 20c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8"/></svg>
+      </button>
+      <button class="icon-btn wish-btn" id="wishlistBtn" type="button" aria-label="Your wishlist" title="Your wishlist">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20.5C7 16.5 3.5 13.2 3.5 9.6 3.5 6.9 5.6 5 8 5c1.7 0 3.2.9 4 2.2C12.8 5.9 14.3 5 16 5c2.4 0 4.5 1.9 4.5 4.6 0 3.6-3.5 6.9-8.5 10.9Z"/></svg>
+        <span class="count" id="wishlistCount" hidden>0</span>
       </button>
       <button class="icon-btn bag" id="cartBtn" aria-label="Your bag" title="Your bag">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5.5 8.5h13l-1.1 11a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8l-1.1-11Z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/></svg>
@@ -249,6 +253,6 @@ body{padding-top:166px}
   <div class="modal-card"><button class="icon-btn modal-close" data-close aria-label="Close">×</button><div id="aboutBody"></div></div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<script src="app.js?v=20261227pad" defer></script>
+<script src="app.js?v=20261227wish" defer></script>
 </body>
 </html>

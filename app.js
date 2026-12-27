@@ -177,6 +177,10 @@ function renderCounts() {
   const count = cartTotals().count;
   $('#cartCount').textContent = count;
   const m = $('#mobileCartCount'); if (m) { m.textContent = count; m.hidden = !count; }
+  const wish = $('#wishlistCount');
+  if (wish) { wish.textContent = state.wishlist.length; wish.hidden = !state.wishlist.length; }
+  const menuWish = $('#menuWishCount');
+  if (menuWish) { menuWish.textContent = state.wishlist.length; menuWish.hidden = !state.wishlist.length; }
 }
 
 /* Fixed chrome = ticker + header nav + search (all inside .site-header,
@@ -2364,12 +2368,14 @@ $('#menuCatsClose').addEventListener('click', () => closeMenuCats());
 $('#menuCatsPanel').addEventListener('click', (e) => {
   if (e.target === e.currentTarget || e.target.id === 'menuCats') closeMenuCats();
 });
-$('#menuWishlist').addEventListener('click', () => {
+function showWishlist() {
   state.wishlistOnly = true; renderProducts(); renderMenuCats();
   closeMenu({ returnFocus: false });
   document.querySelector('#shop').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   toast(state.wishlist.length ? 'Showing your wishlist' : 'Your wishlist is empty — tap a heart to save a piece');
-});
+}
+$('#menuWishlist').addEventListener('click', showWishlist);
+$('#wishlistBtn').addEventListener('click', showWishlist);
 $('#menuAccount').addEventListener('click', () => { closeMenu({ returnFocus: false }); renderAuth(); openLayer($('#authModal')); });
 $('#menuOwner').addEventListener('click', () => { closeMenu({ returnFocus: false }); showAdmin(); });
 $('#menuAbout').addEventListener('click', () => { closeMenu({ returnFocus: false }); openAbout(); });
@@ -2394,6 +2400,7 @@ $('#checkoutBtn').addEventListener('click', openCheckout);
 $('#accountBtn').addEventListener('click', () => { renderAuth(); openLayer($('#authModal')); });
 $('#ownerLink').addEventListener('click', showAdmin);
 renderFooterContact(); renderFooterCategories();
+renderCounts();
 { const y = $('#footerYear'); if (y) y.textContent = new Date().getFullYear(); }
 /* Mobile bottom nav */
 (function mobileNav() {
