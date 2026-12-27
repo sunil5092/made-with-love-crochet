@@ -1300,8 +1300,18 @@ const menuBtn = $('#menuBtn');
 let menuWasOpen = false;
 function renderMenuCats() {
   const count = (cat) => cat === 'All' ? state.products.length : state.products.filter((p) => p.category === cat).length;
-  $('#menuCats').innerHTML = ['All', ...CATEGORIES].map((cat) =>
-    `<button class="menu-cat${state.category === cat && !state.wishlistOnly ? ' active' : ''}" type="button" data-menu-cat="${esc(cat)}" aria-pressed="${state.category === cat && !state.wishlistOnly}">${esc(cat === 'All' ? 'All pieces' : cat)}<small>${count(cat)}</small></button>`).join('');
+  const photo = (cat) => {
+    const prod = cat === 'All' ? (state.products.find((p) => p.featured) || state.products[0]) : state.products.find((p) => p.category === cat);
+    return prod?.images?.[0]?.url || '';
+  };
+  const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20s-6-4.3-6-9a3.4 3.4 0 0 1 6-2.2A3.4 3.4 0 0 1 18 11c0 4.7-6 9-6 9Z"/></svg>';
+  $('#menuCats').innerHTML = ['All', ...CATEGORIES].map((cat) => {
+    const img = photo(cat);
+    return `<button class="menu-cat-arch${state.category === cat && !state.wishlistOnly ? ' active' : ''}" type="button" data-menu-cat="${esc(cat)}" aria-pressed="${state.category === cat && !state.wishlistOnly}" aria-label="${esc(cat === 'All' ? 'All pieces' : cat)}, ${count(cat)} pieces">
+      <span class="menu-cat-arch-img">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : icon}</span>
+      <span class="menu-cat-arch-name">${esc(cat === 'All' ? 'All pieces' : cat)}</span>
+      <small>${count(cat)} ${count(cat) === 1 ? 'piece' : 'pieces'}</small></button>`;
+  }).join('');
   $$('#menuCats [data-menu-cat]').forEach((btn) => btn.addEventListener('click', () => {
     setCategory(btn.dataset.menuCat);
     closeMenu({ returnFocus: false });
@@ -1332,8 +1342,15 @@ $('#menuClose').addEventListener('click', () => closeLayers());
 $$('#menuDrawer [data-menu-close]').forEach((a) => a.addEventListener('click', () => closeMenu({ returnFocus: false })));
 $('#menuCatsToggle').addEventListener('click', () => {
   const cats = $('#menuCats'); const open = cats.hidden;
-  cats.hidden = !open;
   $('#menuCatsToggle').setAttribute('aria-expanded', String(open));
+  $('#menuCatsToggle').classList.toggle('cats-open', open);
+  if (open) {
+    cats.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => cats.classList.add('expanded')));
+  } else {
+    cats.classList.remove('expanded');
+    setTimeout(() => { if (!cats.classList.contains('expanded')) cats.hidden = true; }, reducedMotion ? 0 : 380);
+  }
 });
 $('#menuWishlist').addEventListener('click', () => {
   state.wishlistOnly = true; renderProducts(); renderMenuCats();
