@@ -1022,7 +1022,7 @@ export async function onRequest(context) {
         await env.DB.prepare(
           "UPDATE orders SET status='payment_failed', payment_status='failed', updated_at=datetime('now') WHERE id=?")
           .bind(orderId).run();
-        return err('Could not start Razorpay checkout. Please try again.', 502, 'razorpay_error');
+        return err('Could not start Razorpay checkout: ' + clean(razorpayOrder.error?.description || ('HTTP '+razorpayRes.status), 200), 502, 'razorpay_error');
       }
       await env.DB.prepare('UPDATE orders SET razorpay_order_id = ? WHERE id = ?')
         .bind(razorpayOrder.id, orderId).run();
