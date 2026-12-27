@@ -757,7 +757,7 @@ export async function onRequest(context) {
         shipping_days_max: Math.max(1, Math.floor(Number(cfg.settings.shipping_days_max || 7)) || 7),
         return_policy: cfg.settings.return_policy || DEFAULT_RETURN_POLICY,
         whatsapp_number: /^\d{10,15}$/.test(String(cfg.settings.whatsapp_number || '').replace(/\D/g, ''))
-          ? String(cfg.settings.whatsapp_number).replace(/\D/g, '') : '',
+          ? String(cfg.settings.whatsapp_number).replace(/\D/g, '') : '918985822432',
         about_photo: validAboutPhoto(cfg.settings.about_photo || '') || '',
         about_title: clean(cfg.settings.about_title, 80) || DEFAULT_ABOUT_TITLE,
         about_story: clean(cfg.settings.about_story, 3000) || DEFAULT_ABOUT_STORY,

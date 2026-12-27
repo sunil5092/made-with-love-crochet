@@ -2536,3 +2536,4 @@ footer.site-footer{display:block!important;text-align:left}
   .about-photo-row{gap:.85rem}
   .about-photo-preview{flex-basis:92px;width:92px}
 }
+#productModal .modal-close{position:fixed!important;top:calc(var(--nav-h) + 12px)!important;right:12px!important;left:auto!important;margin:0!important;z-index:90!important}
