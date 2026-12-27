@@ -1873,3 +1873,5 @@ footer em,.footer .love-word{color:#8f1d47!important}
 .topbar strong{color:#fff!important}
 .topbar{font-size:.82rem!important;padding-block:.42rem!important}
 @media(max-width:760px){.topbar{font-size:.8rem!important}}
+.footer-ig{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#fff;color:#d81b60!important;box-shadow:0 6px 16px rgba(216,27,96,.25);vertical-align:middle}
+.footer-ig svg{width:24px;height:24px}
