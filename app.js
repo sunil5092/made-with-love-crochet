@@ -117,7 +117,7 @@ function flyToBag(sourceBtn) {
 function renderHero() {
   const featured = state.products.filter((p) => p.featured);
   const rest = state.products.filter((p) => !p.featured);
-  const items = [...featured, ...rest].slice(0, 3);
+  const items = [...featured, ...rest].slice(0, 4);
   $('#heroArt').innerHTML = items.map((p, i) => `
     <figure class="float-card hero-product hero-shape hero-shape-${i + 1}" style="--fd:${i * 0.9}s" data-hero-product="${p.id}" role="button" tabindex="0" aria-label="Featured: ${esc(p.name)}, ${money(p.price_paise)} — tap to view and add to bag">
       <span class="hero-featured-badge"><span aria-hidden="true">★</span> Featured</span>

@@ -958,3 +958,8 @@ footer .fine{color:rgba(253,240,226,.72)}
 .hero-art .hero-featured-badge{position:absolute;top:.7rem;left:.7rem;z-index:3;background:linear-gradient(135deg,#9c4258,#bf684c);color:#fff;font-size:.72rem;font-weight:900;padding:.28rem .65rem;border-radius:999px;box-shadow:0 8px 18px rgba(132,54,75,.35)}
 .hero-art .hero-shape-3 .hero-featured-badge{left:50%;transform:translateX(-50%);top:.45rem}
 @media(max-width:760px){.hero-art{max-width:440px;margin-inline:auto;width:100%}.hero-art .hero-shape figcaption{font-size:.72rem;padding:.26rem .6rem;bottom:.55rem}.hero-art .hero-featured-badge{font-size:.65rem;padding:.22rem .5rem}}
+/* Hero 4th featured fills the empty space */
+.hero-art .hero-shape-1{grid-row:span 3}
+.hero-art .hero-shape-4{border-radius:46% 54% 52% 48%/58% 44% 56% 42%}
+.hero-art .hero-shape-4 img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:46% 54% 52% 48%/58% 44% 56% 42%;display:block}
+.hero-art .hero-shape-4 .hero-featured-badge{left:50%;transform:translateX(-50%);top:.45rem}
