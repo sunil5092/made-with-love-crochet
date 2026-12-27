@@ -166,7 +166,7 @@ function renderProducts() {
   const items = visibleProducts();
   $('#shopMeta').textContent = state.wishlistOnly
     ? `${items.length} wishlist piece${items.length === 1 ? '' : 's'}`
-    : `${items.length} handmade piece${items.length === 1 ? '' : 's'}${state.category !== 'All' ? ' in ' + state.category : ''} · sample photos/prices until the real collection is added`;
+    : `${items.length} handmade piece${items.length === 1 ? '' : 's'}${state.category !== 'All' ? ' in ' + state.category : ''}`;
   $('#emptyState').hidden = items.length > 0;
   $('#productGrid').innerHTML = items.map((p, pi) => {
     const discount = p.compare_at_paise && p.compare_at_paise > p.price_paise
