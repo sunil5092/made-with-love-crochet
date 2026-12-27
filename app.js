@@ -131,13 +131,13 @@ function renderCategories() {
   const tiles = CATEGORIES.map((cat, ci) => {
     const items = state.products.filter((p) => p.category === cat);
     const img = items[0]?.images[0]?.url || '';
-    return `<button class="category-tile reveal" style="--d:${ci * 70}ms" data-category="${esc(cat)}">
+    return `<button class="category-tile" data-category="${esc(cat)}">
       <img src="${esc(img)}" alt="${esc(cat)}" loading="lazy">
       <span class="cat-body"><span><strong>${esc(cat)}</strong><small>${items.length} piece${items.length === 1 ? '' : 's'}</small></span>
       <span class="cat-arrow" aria-hidden="true">→</span></span></button>`;
   }).join('');
   $('#categoryGrid').innerHTML = tiles +
-    `<button class="category-tile all reveal" style="--d:490ms" data-category="All"><span><strong>View all pieces</strong><br><small>${state.products.length} handmade pieces</small></span></button>`;
+    `<button class="category-tile all" data-category="All"><span><strong>View all pieces</strong><br><small>${state.products.length} handmade pieces</small></span></button>`;
   observeReveals();
   $$('#categoryGrid [data-category]').forEach((btn) => btn.addEventListener('click', () => {
     setCategory(btn.dataset.category);
