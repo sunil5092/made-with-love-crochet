@@ -374,11 +374,18 @@ function scheduleEmail(context, promise) {
   } catch { /* fire-and-forget fallback */ }
   return p;
 }
-async function sendEmail(env, { to, subject, html, text }, settings) {
+function resendErrorDescription(data, status) {
+  const raw = data && typeof data === 'object'
+    ? (data.message || data.error?.message || data.error || data.name || '')
+    : data;
+  const description = clean(raw, 300).replace(/\s+/g, ' ');
+  return description || `Resend responded ${status}`;
+}
+async function deliverEmail(env, { to, subject, html, text }, settings) {
   const recipients = (Array.isArray(to) ? to : [to]).filter((e) => validEmail(String(e || '')));
-  if (!recipients.length) return false;
+  if (!recipients.length) return null;
   const cfg = await emailConfig(env, settings);
-  if (!cfg.configured) return false;
+  if (!cfg.configured) return null;
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -387,8 +394,16 @@ async function sendEmail(env, { to, subject, html, text }, settings) {
     },
     body: JSON.stringify({ from: cfg.from, to: recipients, subject, html, text }),
   });
-  if (!res.ok) throw new Error(`Resend responded ${res.status}`);
-  return true;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const description = resendErrorDescription(data, res.status)
+      .split(cfg.apiKey).join('[redacted]');
+    throw new Error(`Resend responded ${res.status}: ${description}`);
+  }
+  return data && typeof data === 'object' ? data : {};
+}
+async function sendEmail(env, message, settings) {
+  return !!(await deliverEmail(env, message, settings));
 }
 
 const STATUS_COPY = {
@@ -1446,6 +1461,56 @@ export async function onRequest(context) {
           owner_emails: adminEmails(env),
           ...emailSettingsStatus(env, cfg.settings),
         });
+      }
+
+      if (method === 'POST' && route === 'admin/test-email') {
+        if (await rateLimited(env, 'test_email', `${user.id}:${clientIp(request)}`, 10, 3600)) {
+          return json({
+            ok: false,
+            error: 'Too many test emails. Please wait a while and try again.',
+            description: 'Too many test emails. Please wait a while and try again.',
+            code: 'rate_limited',
+          }, 429);
+        }
+        await recordAttempt(env, 'test_email', `${user.id}:${clientIp(request)}`);
+        const settings = await getSettings(env).catch(() => ({}));
+        const cfg = emailConfigFrom(env, settings);
+        if (!cfg.configured) {
+          const description = 'Order emails are not set up yet. Save a Resend API Key in Settings first.';
+          return json({ ok: false, error: description, description, code: 'email_not_configured' }, 503);
+        }
+        const recipients = [...new Set([...adminEmails(env), user.email]
+          .map((e) => String(e || '').trim().toLowerCase()).filter(validEmail))];
+        if (!recipients.length) {
+          const description = 'No owner email address is configured for the test email.';
+          return json({ ok: false, error: description, description, code: 'owner_email_missing' }, 503);
+        }
+        try {
+          const result = await deliverEmail(env, {
+            to: recipients,
+            subject: 'Test email — Made With Love Crochet',
+            html: `<div style="font-family:Arial,sans-serif;color:#3d2430;line-height:1.6">
+              <h1 style="color:#b92c5b">Made With Love Crochet</h1>
+              <p>This is a test email from your store Owner Dashboard.</p>
+              <p>If you received it, Resend is connected and order emails can be sent from <strong>${escHtml(cfg.from)}</strong>.</p>
+            </div>`,
+            text: `Made With Love Crochet\n\nThis is a test email from your store Owner Dashboard. If you received it, Resend is connected and order emails can be sent from ${cfg.from}.`,
+          }, settings);
+          if (!result) throw new Error('Resend is not configured.');
+          const description = `Test email sent to ${recipients.join(', ')}.`;
+          return json({
+            ok: true,
+            message: description,
+            description,
+            sent_to: recipients,
+            from: cfg.from,
+            email_id: result && result.id ? String(result.id) : null,
+          });
+        } catch (e) {
+          const detail = clean(e && e.message || e, 300).split(cfg.apiKey).join('[redacted]');
+          const description = `Could not send test email: ${detail}`;
+          return json({ ok: false, error: description, description, code: 'resend_error' }, 502);
+        }
       }
 
       if (method === 'PUT' && route === 'admin/settings') {

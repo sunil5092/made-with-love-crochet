@@ -2348,6 +2348,11 @@ function renderAdminSettings(data) {
         ? `Sending from ${esc(email_from)} · API key saved (${esc(resend_api_key_source || 'settings')}). Customers get an order confirmation and status emails; owners get a new-order alert.`
         : 'Paste your Resend API Key below (Resend free tier + verified madewithlovecrochet.com domain). Until then no emails are sent; customers see the on-screen confirmation and tracking code.'}
       The API key is write-only here: paste to save, it is never shown again.</p>
+      <div style="margin-top:.8rem;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center">
+        <button type="button" class="small-btn" id="testEmailBtn" ${email_configured ? '' : 'disabled title="Save a Resend API Key first"'}>Send test email</button>
+        <span class="fine">Sends to the owner email${owner_emails && owner_emails.length > 1 ? 's' : ''}.</span>
+      </div>
+      <div id="testEmailStatus" aria-live="polite" style="margin-top:.7rem"></div>
     </div>
     <form id="settingsForm" class="form-grid">
       <label class="field">Store name<input name="store_name" value="${esc(s.store_name || '')}"></label>
@@ -2401,6 +2406,26 @@ function renderAdminSettings(data) {
       <div class="full" id="settingsError"></div>
       <button class="btn primary full" type="submit">Save settings</button>
     </form></div>`;
+  const testEmailBtn = $('#testEmailBtn');
+  const testEmailStatus = $('#testEmailStatus');
+  testEmailBtn?.addEventListener('click', async () => {
+    testEmailBtn.disabled = true;
+    const originalText = testEmailBtn.textContent;
+    testEmailBtn.textContent = 'Sending…';
+    testEmailStatus.innerHTML = '<p class="form-ok">Sending test email…</p>';
+    try {
+      const result = await api('/api/admin/test-email', { method: 'POST', body: '{}' });
+      const message = result.description || result.message || 'Test email sent.';
+      testEmailStatus.innerHTML = `<p class="form-ok">✓ ${esc(message)} Check the inbox (and spam folder).</p>`;
+      toast('Test email sent');
+    } catch (err) {
+      const message = err.data?.description || err.message || 'Could not send test email.';
+      testEmailStatus.innerHTML = `<p class="form-error">${esc(message)}</p>`;
+    } finally {
+      testEmailBtn.disabled = false;
+      testEmailBtn.textContent = originalText;
+    }
+  });
   let aboutPhotoDraft = s.about_photo || '';
   const aboutPreviewImg = $('#aboutPhotoPreview img');
   const aboutRemoveBtn = $('#aboutPhotoRemove');
